@@ -432,78 +432,78 @@
 }
 
 
-/* ===== Welcome screen for grades 1-2 (design reference "01-kirish"). It is drawn at a fixed design size and
-   scaled to fit, so nothing ever scrolls: wide 1600 x 900, tall (portrait) 520 x 940. The picture behind it
-   is the same river scene, blurred, so the screen is full-bleed on any window shape. ===== */
+/* The scene and the artwork share a baseline even when the host is resized. */
 .modal-backdrop.ki-backdrop { padding: 0; background: #046af2 var(--ki-bg) center / cover no-repeat; backdrop-filter: none; }
 .modal-backdrop.ki-backdrop::before { content: ""; position: absolute; inset: 0; background: #0a165040; backdrop-filter: blur(16px); }
-.modal.ki { --fit: 1; position: absolute; left: 50%; top: 50%; width: 1600px; height: 900px; max-height: none; padding: 0; overflow: hidden; text-align: center; color: #fff; transform: translate(-50%, -50%) scale(var(--fit)); transform-origin: center;
-  border: 0; border-image: none; background: var(--ki-bg) 0 0 / 100% 100% no-repeat, #046af2; animation: ki-in .3s ease-out; }
+.modal.ki { --fit: 1; --scene-y: calc(var(--extra) * .54); position: absolute; left: 50%; top: 50%; width: var(--sheet); height: calc(900px + var(--extra)); max-height: none; padding: 0; overflow: hidden; text-align: center; color: #fff; transform: translate(-50%, -50%) scale(var(--fit)); transform-origin: center;
+  border: 0; border-image: none; background: var(--ki-bg) 50% var(--scene-y) / 100% 900px no-repeat, #046af2; animation: ki-in .3s ease-out; }
 @keyframes ki-in { from { opacity: 0; transform: translate(-50%, -48%) scale(calc(var(--fit) * .97)); } }
 
-.ki .ki-title { position: absolute; left: 0; right: 0; top: 26px; margin: 0; font-size: 120px; line-height: 1.05; font-weight: 900; letter-spacing: -1px; color: #fff; -webkit-text-stroke: 16px #18246e; paint-order: stroke fill; text-shadow: 0 8px 0 #18246e; }
+.ki .ki-title { position: absolute; left: 0; right: 0; top: calc(22px + var(--extra) * .22); margin: 0; font-size: 116px; line-height: 1.05; font-weight: 900; letter-spacing: -1px; color: #fff; -webkit-text-stroke: 16px #18246e; paint-order: stroke fill; text-shadow: 0 8px 0 #18246e; }
 .ki .ki-title span { color: #ffd335; }
 .ki .ki-title em { font-style: normal; }
-.ki .ki-lead { position: absolute; left: 0; right: 0; top: 178px; margin: 0; font-size: 54px; line-height: 1.1; font-weight: 900; color: #17206b; }
+.ki .ki-lead { position: absolute; left: 0; right: 0; top: calc(162px + var(--extra) * .32); margin: 0; font-size: 52px; line-height: 1.1; font-weight: 900; color: #17206b; }
 
-.ki-scene { position: absolute; inset: 0; pointer-events: none; }
+.ki-scene { position: absolute; inset: var(--scene-y) 0 0; pointer-events: none; }
 .ki-scene > img, .ki-scene > .mascot { position: absolute; max-width: none; filter: drop-shadow(0 8px 6px #0a104066); }
-.ki-truck { left: 244px; top: 236px; width: 276px; height: auto; }
-.ki-mascot { left: 1196px; top: 218px; height: 242px; width: auto; }
-.ki-flag { left: 1410px; top: 296px; height: 160px; width: auto; }
-.ki-scene > .ki-planks { position: absolute; left: 510px; top: 404px; width: 580px; height: 56px; }
-/* A plank: light top edge, warm grain, dark bottom edge, a knot, two shiny nails and a soft shadow under the bridge. */
-.ki-planks { display: flex; gap: 5px; filter: drop-shadow(0 10px 5px #0a104080); }
-.ki-planks i { position: relative; flex: 1; border-radius: 10px; border: 3px solid #7b3f10;
-  background:
-    radial-gradient(circle at 15px 16px, #fff 0 1px, #cfd6e4 2px 3.5px, #6b5f58 4.5px, transparent 5.5px),
-    radial-gradient(circle at calc(100% - 15px) calc(100% - 16px), #fff 0 1px, #cfd6e4 2px 3.5px, #6b5f58 4.5px, transparent 5.5px),
-    repeating-linear-gradient(90deg, #8f4f1a14 0 2px, transparent 2px 11px, #ffe9b414 11px 13px, transparent 13px 24px),
-    repeating-linear-gradient(180deg, #7a3f0f18 0 1px, transparent 1px 7px),
-    linear-gradient(180deg, #ffd88f 0, #f0ae5b 20%, #de8f3d 58%, #b9692a 100%);
-  box-shadow: inset 0 4px 0 #fff1c88c, inset 0 -5px 0 #8a4a1699, inset 3px 0 0 #ffffff30, inset -3px 0 0 #00000018; }
-.ki-planks i:nth-child(2)::after { content: ""; position: absolute; left: 46%; top: 38%; width: 22%; height: 26%; border-radius: 50%; background: radial-gradient(ellipse, #9a561f 0 30%, #b8732f 32% 55%, transparent 62%); opacity: .55; }
-.ki-planks i:nth-child(3)::after { content: ""; position: absolute; left: 14%; top: 30%; width: 14%; height: 20%; border-radius: 50%; background: radial-gradient(ellipse, #9a561f 0 30%, #b8732f 32% 55%, transparent 62%); opacity: .45; }
+.ki-truck { right: calc(68% - 26px); top: 225px; width: 276px; height: auto; }
+.ki-mascot { left: 74%; top: 206px; height: 242px; width: auto; }
+.ki-flag { left: 87%; top: 285px; height: 160px; width: auto; }
+.ki-bridge { position: absolute; display: flex; filter: drop-shadow(0 8px 5px #0a104080); }
+.ki-bridge img { display: block; width: 25%; height: 100%; min-width: 0; }
+.ki-scene .ki-bridge { left: 29%; width: 42%; top: 371px; height: 125px; }
+.ki-scene .ki-bridge::before, .ki-scene .ki-bridge::after {
+  content: ""; position: absolute; top: 98%; width: 7%; height: 16%; border-radius: 10%;
+  background: linear-gradient(90deg, transparent 46%, #765141 47% 50%, transparent 51%),
+    linear-gradient(#ffe0aa 0 25%, #ba8f73 30% 72%, #67464b 78%);
+}
+.ki-scene .ki-bridge::before { left: -1.8%; }
+.ki-scene .ki-bridge::after { right: -1.8%; }
 
-.ki-panel { position: absolute; left: 0; right: 0; bottom: 0; top: 540px; background: linear-gradient(180deg, #34308a, #211e66); border-top: 8px solid #2ee8ff; border-radius: 90px 90px 0 0 / 44px 44px 0 0; box-shadow: 0 -12px 34px #0a104077; }
-.ki-steps { position: absolute; left: 30px; right: 30px; top: 22px; margin: 0; padding: 0; list-style: none; display: grid; grid-template-columns: repeat(3, 1fr); }
+.ki-panel { position: absolute; left: 0; right: 0; bottom: 0; top: calc(540px + var(--scene-y)); background: linear-gradient(180deg, #34308a, #211e66); border-top: 8px solid #2ee8ff; border-radius: 90px 90px 0 0 / 44px 44px 0 0; box-shadow: 0 -12px 34px #0a104077; }
+.ki-steps { position: absolute; left: 30px; right: 30px; top: calc(22px + var(--extra) * .10); max-width: 1650px; margin: 0 auto; padding: 0; list-style: none; display: grid; grid-template-columns: repeat(3, 1fr); }
 .ki-steps li { position: relative; display: flex; flex-direction: column; align-items: center; gap: 4px; }
 .ki-steps li + li::before { content: ""; position: absolute; left: -16px; top: 48px; width: 30px; height: 30px; border: solid #ffd335; border-width: 0 11px 11px 0; border-radius: 3px; transform: rotate(-45deg); }
-.ki .ki-steps b { font-size: 45px; line-height: 1.1; font-weight: 900; text-shadow: 0 3px 0 #14104a; }
+.ki .ki-steps b { font-size: 42px; line-height: 1.1; font-weight: 900; text-shadow: 0 3px 0 #14104a; }
 .ki-art { position: relative; display: block; width: 260px; height: 128px; }
 .ki-art-in { position: absolute; left: 0; top: 0; width: 260px; height: 128px; transform-origin: 0 0; }
 .ki-art-dots svg { position: absolute; inset: 0; }
 /* The fingertip (22/46 across, 2/58 down the glove) rests on the yellow dot at (84, 50), the glove turned to hang down-left. */
 .ki-art-dots .ki-hand { position: absolute; left: 60px; top: 53px; width: 58px; height: 72px; transform-origin: 27.7px 2.5px; transform: rotate(36deg); filter: drop-shadow(0 4px 3px #0a104088); }
-.ki-art-bridge .ki-rock { position: absolute; bottom: 4px; width: 112px; height: auto; }
-.ki-art-bridge .ki-rock-l { left: 0; }
-.ki-art-bridge .ki-rock-r { right: 0; scale: -1 1; }
-.ki-art-bridge .ki-planks { position: absolute; left: 20px; right: 20px; top: 30px; height: 34px; }
-.ki-art-bridge .ki-planks i { border-width: 2px; border-radius: 6px; box-shadow: inset 0 2px 0 #fff1c88c, inset 0 -3px 0 #8a4a1699; }
+.ki-art-bridge .ki-rock { position: absolute; bottom: 4px; width: 76px; height: auto; }
+.ki-art-bridge .ki-rock-l { left: -26px; }
+.ki-art-bridge .ki-rock-r { right: -26px; scale: -1 1; }
+.ki-art-bridge .ki-bridge { left: -12px; right: -12px; top: 20px; height: 65px; }
 .ki-mini-truck { position: absolute; right: 6px; bottom: 8px; width: 178px; height: auto; filter: drop-shadow(0 6px 4px #0a104066); }
 .ki-speed { position: absolute; left: 0; top: 48px; width: 74px; height: 50px; background: linear-gradient(#fff, #fff) 0 0 / 100% 5px no-repeat, linear-gradient(#fff, #fff) 14px 20px / 80% 5px no-repeat, linear-gradient(#fff, #fff) 4px 40px / 90% 5px no-repeat; border-radius: 3px; opacity: .85; }
-.ki .ki-cta { position: absolute; left: 0; right: 0; bottom: 22px; margin: auto; width: 760px; min-height: 108px; padding: 0 40px; font-size: 72px; font-weight: 900; color: #fff; border-image-width: 44px; text-shadow: 0 4px 0 #0b6a22; }
+.ki .ki-cta { position: absolute; left: 0; right: 0; bottom: calc(22px + var(--extra) * .15); margin: auto; width: 760px; min-height: 108px; padding: 0 40px; font-size: 72px; font-weight: 900; color: #fff; border-image-width: 44px; text-shadow: 0 4px 0 #0b6a22; }
 .ki .ki-cta .pk-icon { width: 64px; height: 64px; }
 
 /* Portrait: designed on a 340 x 600 sheet (a phone is about 360 wide), title on two lines, the three steps
    stacked with their pictures small and each caption on one line. */
-.modal.ki.ki-tall { width: 340px; height: 600px; background: var(--ki-bg) 50% 44px / auto 400px no-repeat, #046af2; }
-.ki-tall .ki-title { top: 6px; font-size: 68px; line-height: .94; letter-spacing: -.5px; -webkit-text-stroke-width: 9px; text-shadow: 0 5px 0 #18246e; }
-.ki-tall .ki-lead { top: 132px; font-size: 22px; }
-.ki-tall .ki-truck { left: 0; top: 182px; width: 98px; }
-.ki-tall .ki-mascot { left: 270px; top: 168px; height: 84px; }
-.ki-tall .ki-flag { left: 314px; top: 192px; height: 56px; }
-.ki-tall .ki-scene > .ki-planks { left: 38px; top: 232px; width: 246px; height: 24px; }
-.ki-tall .ki-planks { gap: 3px; filter: drop-shadow(0 5px 3px #0a104080); }
-.ki-tall .ki-planks i { border-width: 2px; border-radius: 6px; box-shadow: inset 0 2px 0 #fff1c88c, inset 0 -3px 0 #8a4a1699; background-size: auto; }
-.ki-tall .ki-panel { top: 322px; border-top-width: 6px; border-radius: 44px 44px 0 0 / 24px 24px 0 0; }
-.ki-tall .ki-steps { left: 14px; right: 14px; top: 12px; grid-template-columns: 1fr; gap: 3px; }
+.modal.ki.ki-tall {
+  --scene-y: calc(var(--extra) * .55);
+  height: calc(600px + var(--extra));
+  background:
+    linear-gradient(#076aed 0%, #45baff 62%, #65c9ff 75%, transparent) 50% 0 / 100% calc(170px + var(--scene-y)) no-repeat,
+    var(--ki-bg) 50% calc(115px + var(--scene-y)) / 500px 282px no-repeat, #046af2;
+}
+.ki-tall .ki-title { top: calc(12px + var(--extra) * .16); max-width: 340px; margin: 0 auto; font-size: 59px; line-height: 1; letter-spacing: -.5px; -webkit-text-stroke-width: 8px; text-shadow: 0 4px 0 #18246e; text-wrap: balance; }
+.ki-tall .ki-lead { top: calc(144px + var(--extra) * .32); font-size: 21px; text-shadow: 0 1px 6px #cdf5ff; }
+.ki-tall .ki-scene { width: 340px; margin: 0 auto; }
+.ki-tall .ki-truck { right: 249px; top: 188px; width: 86px; }
+.ki-tall .ki-mascot { left: 261px; top: 180px; height: 70px; }
+.ki-tall .ki-flag { left: 310px; top: 209px; height: 41px; }
+.ki-tall .ki-scene .ki-bridge { left: 73px; top: 234px; width: 194px; height: 44px; }
+.ki-tall .ki-bridge { filter: drop-shadow(0 4px 3px #0a104080); }
+.ki-tall .ki-panel { top: calc(310px + var(--scene-y)); border-top-width: 6px; border-radius: 44px 44px 0 0 / 24px 24px 0 0; }
+.ki-tall .ki-steps { left: 14px; right: 14px; top: calc(12px + var(--extra) * .065); max-width: 328px; grid-template-columns: 1fr; gap: calc(5px + var(--extra) * .08); }
 .ki-tall .ki-steps li { flex-direction: row; gap: 10px; min-height: 56px; }
 .ki-tall .ki-steps li + li::before { display: none; }
 .ki-tall .ki-steps b { flex: 1; text-align: left; font-size: 21px; line-height: 1.1; text-wrap: balance; text-shadow: 0 2px 0 #14104a; }
 .ki-tall .ki-art { flex: none; width: 80px; height: 40px; }
 .ki-tall .ki-art-in { transform: scale(.308); }
-.ki-tall .ki-cta { bottom: 14px; width: 300px; min-height: 56px; padding: 0 20px; font-size: 38px; border-image-width: 28px; }
+.ki-tall .ki-cta { bottom: calc(16px + var(--extra) * .12); width: 300px; min-height: 56px; padding: 0 20px; font-size: 38px; border-image-width: 28px; }
 .ki-tall .ki-cta .pk-icon { width: 32px; height: 32px; }
 
 .gl-cta { position: relative; z-index: 1; display: inline-flex; align-items: center; justify-content: center; gap: 14px; width: 540px; min-height: 92px; padding: 0 34px; font-size: 34px; font-weight: 800; color: #fff; animation: bm-cta 2.4s ease-in-out infinite; border-image-width: 36px; }

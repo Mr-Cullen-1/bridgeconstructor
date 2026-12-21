@@ -4,7 +4,7 @@ const gradient = (id, colors) =>
   `<linearGradient id="${id}" x2="0" y2="1">${colors.map((c, i) =>
     `<stop offset="${i / (colors.length - 1)}" stop-color="${c}"/>`).join("")}</linearGradient>`;
 const art = (w, h, content) =>
-  `data:image/svg+xml;charset=utf-8,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}">${content}</svg>`)}`;
+  `data:image/svg+xml;charset=utf-8,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none">${content}</svg>`)}`;
 const rivet = (x, y, r = 2.6) =>
   `<circle cx="${x}" cy="${y}" r="${r}" stroke="#24304b" stroke-width="1.2" fill="url(#pin)"/>`;
 const pin = gradient("pin", ["#fff", "#b1cce1", "#627493"]);

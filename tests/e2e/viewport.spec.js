@@ -17,6 +17,18 @@ for (const viewport of VIEWPORTS) {
     expect(await fitsPage(page)).toBe(true);
     const cta = page.getByRole("button", { name: "Boshlash" });
     expect(inside(await cta.boundingBox(), viewport)).toBe(true);
+    const bridge = page.locator(".ki-scene .ki-bridge");
+    await expect(bridge.locator("img")).toHaveCount(4);
+    const deck = await bridge.boundingBox();
+    const truck = await page.locator(".ki-truck").boundingBox();
+    const robot = await page.locator(".ki-mascot").boundingBox();
+    const flag = await page.locator(".ki-flag").boundingBox();
+    for (const box of [deck, truck, robot, flag]) expect(inside(box, viewport)).toBe(true);
+    expect(truck.x + truck.width).toBeGreaterThan(deck.x);
+    expect(truck.y + truck.height).toBeGreaterThan(deck.y);
+    expect(truck.y + truck.height).toBeLessThan(deck.y + deck.height / 2);
+    expect(robot.x + robot.width).toBeLessThan(flag.x);
+    expect(deck.y + deck.height).toBeLessThan((await page.locator(".ki-panel").boundingBox()).y);
     await page.screenshot({ path: `output/playwright/intro-${viewport.width}x${viewport.height}.png` });
     await cta.click();
     await expect(page.locator('.world-canvas[data-renderer="layered"]')).toBeVisible();

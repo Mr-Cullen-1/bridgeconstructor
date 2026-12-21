@@ -4,14 +4,13 @@ import PackIcon from "./PackIcon.jsx";
 import Mascot from "./Mascot.jsx";
 import Hand from "./Hand.jsx";
 import { img } from "../assets/design/index.js";
+import { timberDeck } from "../scene/bridgeArt.js";
 
-// The first screen for grades 1-2: the title, one line, three pictures and one big button. The screen is
-// drawn at a fixed design size (wide 1600 x 900 or tall 340 x 600) and scaled to fit, so it never scrolls
-// and looks the same on every device; the picture behind it fills the rest of the screen.
+// Fit the content first, then let the landscape and bottom panel fill spare room.
 const DESIGN = { wide: [1600, 900], tall: [340, 600] };
 
 function useFit(sectionRef) {
-  const [fit, setFit] = useState({ layout: "wide", scale: 1 });
+  const [fit, setFit] = useState({ layout: "wide", scale: 1, width: 1600, extra: 0 });
   useLayoutEffect(() => {
     const backdrop = sectionRef.current?.parentElement;
     if (!backdrop) return;
@@ -22,7 +21,9 @@ function useFit(sectionRef) {
       const layout = w / h < 1.05 ? "tall" : "wide";
       const [dw, dh] = DESIGN[layout];
       const scale = Math.max(0.12, Math.min(w / dw, h / dh));
-      setFit((prev) => (prev.layout === layout && Math.abs(prev.scale - scale) < 0.001 ? prev : { layout, scale }));
+      const width = Math.min(layout === "wide" ? 2180 : 490, w / scale);
+      const extra = Math.max(0, h / scale - dh);
+      setFit({ layout, scale, width, extra });
     };
     measure();
     if (typeof ResizeObserver === "undefined") return;
@@ -33,13 +34,17 @@ function useFit(sectionRef) {
   return fit;
 }
 
-const Planks = ({ count = 4 }) => (
-  <span className="ki-planks" aria-hidden="true">
-    {Array.from({ length: count }, (_, i) => (
-      <i key={i} />
-    ))}
-  </span>
-);
+// The banner and the second instruction show the same four spans as level one.
+const span = timberDeck(145, true);
+function IntroBridge() {
+  return (
+    <span className="ki-bridge" aria-hidden="true">
+      {Array.from({ length: 4 }, (_, i) => (
+        <img key={i} alt="" src={span.src} />
+      ))}
+    </span>
+  );
+}
 
 // Each picture is drawn in a 260 x 128 box (`ki-art-in`); portrait screens shrink the whole box.
 function StepArt({ index }) {
@@ -62,7 +67,7 @@ function StepArt({ index }) {
       <>
         <img className="ki-rock ki-rock-l" src={img("rock-large")} alt="" />
         <img className="ki-rock ki-rock-r" src={img("rock-large")} alt="" />
-        <Planks />
+        <IntroBridge />
       </>
     );
   else
@@ -81,7 +86,7 @@ function StepArt({ index }) {
 
 export default function IntroModal({ t, onStart }) {
   const sectionRef = useRef(null);
-  const { layout, scale } = useFit(sectionRef);
+  const { layout, scale, width, extra } = useFit(sectionRef);
   const { intro } = t;
   const [word, ...rest] = intro.title.split(" ");
   return (
@@ -91,7 +96,7 @@ export default function IntroModal({ t, onStart }) {
       className={`ki ki-${layout}`}
       backdropClassName="ki-backdrop"
       backdropStyle={{ "--ki-bg": `url("${img("backdrop")}")` }}
-      style={{ "--fit": scale }}
+      style={{ "--fit": scale, "--sheet": `${width}px`, "--extra": `${extra}px` }}
       sectionRef={sectionRef}
     >
       <h2 className="ki-title">
@@ -99,8 +104,8 @@ export default function IntroModal({ t, onStart }) {
       </h2>
       <p className="ki-lead">{intro.lead}</p>
       <div className="ki-scene" aria-hidden="true">
+        <IntroBridge />
         <img className="ki-truck" src={img("truck")} alt="" />
-        <Planks />
         <Mascot pose="wave" className="ki-mascot" />
         <img className="ki-flag" src={img("flag")} alt="" />
       </div>
