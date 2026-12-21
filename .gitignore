@@ -12,3 +12,7 @@ playwright-report/
 
 # Design pack source art (40 MB); the optimised copies live in src/games/bridge-master/assets/design
 design-source/
+
+# Design reference screenshots (inputs, not part of the build)
+referencelar/
+referencelar.zip
