@@ -833,16 +833,16 @@ Invalid transitionlar reducer ichida rad etilsin.
 
 ## 12. Score va stars
 
-MVP scoring oddiy, tushunarli va leveldan levelga sozlanadigan bo'lsin.
+Mashina narigi qirg‘oqqa yetsa, yulduzlar o‘quvchi ishlatgan materialga qarab beriladi. Tayyor bo‘laklar sarfga kirmaydi.
 
-Tavsiya: - Levelni muvaffaqiyatli tugatish: asosiy completion. - 3
-stars: success + material target ichida + yuqori stability score. - 2
-stars: success + material target ichida. - 1 star: success. - Fail: 0
-stars, ammo progress va retry ochiq.
+| Natija | Yulduzlar |
+|---|---|
+| Mashina o‘tmadi | 0 |
+| Mashina o‘tdi va hamma material ishlatildi | 1 |
+| Mashina o‘tdi va sarf sariq belgidan oshdi, lekin material qoldi | 2 |
+| Mashina o‘tdi va sarf sariq belgidan oshmadi | 3 |
 
-Materialni tejash uchun optional challenge: - `parBudget` --- ideal
-material target. - `budget` --- maksimal ruxsat etilgan material. -
-`used <= parBudget` bo'lsa bonus.
+Sariq belgi — `parBudget`, barcha material — `budget`. Qayta urinish yulduzlarni kamaytirmaydi. Mustahkamlik sinovdan o‘tishga va alohida hisoblanadigan ballga ta’sir qiladi.
 
 Score formula config orqali sozlansin. Score manfiy bo'lmasin va
 `NaN`/Infinity holatlari bloklansin.

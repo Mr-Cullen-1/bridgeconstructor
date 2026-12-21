@@ -1,7 +1,8 @@
 import { img, svg, sizeOf } from "../assets/design/index.js";
 import { toStage, UNITS, WATER_LEVEL, visibleStage } from "./view.js";
-import { ROAD, socketOffset, supportArt, timberDeck } from "./bridgeArt.js";
-import { TRUCK, truckMotion } from "./truckMotion.js";
+import { ROAD, pierArt, supportOffset, supportArt, curvedDeck, tipperBed } from "./bridgeArt.js";
+import { roadCurves } from "./roadCurves.js";
+import { TRUCK, HAULER, truckMotion } from "./truckMotion.js";
 
 // Layered 2D illustration of the bridge site, built from the design pack: backdrop plate, water,
 // cliff slabs, vegetation and props, the road, the bridge beams, the truck and particles. It keeps
@@ -198,14 +199,24 @@ export function createScene(host, level) {
   world.insertBefore(world.lastChild, world.firstChild);
 
   // ---- Bridge beams, truck, particles ----
+  const piers = make(stage, "div", "sc-layer sc-piers");
   const supports = make(stage, "div", "sc-layer sc-supports");
   const beams = make(stage, "div", "sc-layer sc-beams");
-  const truck = make(stage, "div", "sc-truck");
+  const family = level.bridgeStyle ?? "timber";
+  const modern = family === "truss" || family === "cable";
+  const heavy = level.vehicle.kind === "hauler";
+  const vehicle = heavy ? HAULER : TRUCK;
+  const truck = make(stage, "div", heavy ? "sc-truck sc-hauler" : "sc-truck", { width: vehicle.width + "px" });
   const body = make(truck, "img", "sc-body");
   body.src = img("truck");
   body.alt = "";
-  const wheels = TRUCK.hubs.map(x => make(truck, "div", "sc-wheel", {
-    left: `${x - TRUCK.radius}px`,
+  const bed = heavy ? make(truck, "img", "sc-tipper") : null;
+  if (bed) {
+    bed.src = tipperBed();
+    bed.alt = "";
+  }
+  const wheels = vehicle.hubs.map(x => make(truck, "div", "sc-wheel", {
+    left: `${x - vehicle.radius}px`,
   }));
   const canvas = make(root, "canvas", "sc-fx");
   const particles = createParticles(canvas);
@@ -226,6 +237,7 @@ export function createScene(host, level) {
     dpr = 1,
     edgeNodes = new Map(),
     knownEdges = null,
+    profiles = new Map(),
     shake = 0,
     wasBroken = false;
   const splashed = new Set();
@@ -252,6 +264,7 @@ export function createScene(host, level) {
   }
 
   function clearBridge() {
+    piers.textContent = "";
     supports.textContent = "";
     beams.textContent = "";
     edgeNodes = new Map();
@@ -261,35 +274,86 @@ export function createScene(host, level) {
     const fresh = knownEdges ? edges.filter((e) => e.isPlayerBuilt && !knownEdges.has(e.id)) : [];
     knownEdges = new Set(edges.map((e) => e.id));
     const nodes = new Map(level.nodes.map(n => [n.id, n]));
-    const position = (id, road) => {
-      const node = nodes.get(id);
+    // The piles stand on the far side of the deck, behind the splash plane.
+    const pierWaterY = waterY - 38;
+    const roads = edges.filter(e => e.type === "road");
+    const spans = roadCurves(roads.map(e => [toStage(nodes.get(e.fromNodeId)),toStage(nodes.get(e.toNodeId))]));
+    profiles = new Map(roads.map((e,i) => [e.id,spans[i]]));
+    const footings = new Set();
+    const addPier = (node, y) => {
+      if (footings.has(node.id) || y >= pierWaterY - 46) return;
+      footings.add(node.id);
+      const pier = make(piers, "img", "sc-pier", {
+        left: `${toStage(node).x - 80}px`, top: `${y - 14}px`, width: "160px",
+      });
+      pier.alt = "";
+      pier.src = pierArt(pierWaterY - y, modern);
+    };
+    // Short suspenders hang only over spans the pupil has already placed.
+    const addHangers = (a,b) => {
+      const count = Math.round(Math.abs(a.x-b.x)/32);
+      for (let i=1; i<count; i++) {
+        const t=i/count, x=a.x+(b.x-a.x)*t;
+        const curve = spans.find(c => c.a.x <= x && c.b.x >= x);
+        if (!curve) continue;
+        const top = a.y + (b.y-a.y)*t;
+        const length = curve.at(x) - ROAD.up - top;
+        if (length < 16) continue;
+        make(supports, "div", "sc-hanger", {left:(x-2)+"px", top:top+"px", height:(length+2)+"px"});
+      }
+    };
+    const position = (node, other, road) => {
       const point = toStage(node);
-      if (!road) point.y += socketOffset(node);
+      if (!road) {
+        const offset = supportOffset(node, other);
+        point.x += offset.x;
+        point.y += offset.y;
+      }
       return point;
     };
     for (const edge of edges) {
       const road = edge.type === "road";
-      let a = position(edge.fromNodeId, road), b = position(edge.toNodeId, road);
+      const from = nodes.get(edge.fromNodeId), to = nodes.get(edge.toNodeId);
+      let a = position(from, to, road), b = position(to, from, road);
+      if (!road && (from.type === "joint") !== (to.type === "joint")) {
+        const [joint, foot] = from.type === "joint" ? [from, to] : [to, from];
+        if (joint.y > foot.y) addPier(joint, (joint === from ? a : b).y);
+        else if (foot.type === "road" && Math.abs(foot.x - joint.x) <= 45)
+          addPier(foot, toStage(foot).y + 13);
+      }
       if (!road && a.y > b.y) [a, b] = [b, a];
       const length = Math.hypot(b.x - a.x, b.y - a.y),
         angle = Math.atan2(b.y - a.y, b.x - a.x);
       const span = Math.abs(b.x - a.x);
-      const mast = !road && span < 1;
+      const mast = !road && span <= 46 * UNITS;
+      if (road && level.difficulty === 1) {
+        for (const foot of [from,to]) {
+          if (foot.type !== "anchor") addPier(foot, toStage(foot).y + 75);
+        }
+      }
+      if (!road && !mast && family === "cable" && (from.type === "joint" || to.type === "joint")) addHangers(a,b);
       const wrapper = make(road ? beams : supports, "div", `sc-edge sc-edge-${edge.type}${mast ? " sc-mast" : ""}`);
-      const deck = road ? timberDeck(span, level.difficulty === 1) : null;
+      const deck = road ? curvedDeck(profiles.get(edge.id), family, level.difficulty === 1) : null;
       const width = road ? span + 1 : length + 32;
+      const top = road ? -ROAD.up - Math.abs(b.y-a.y)/2 : -16;
+      if (road) {
+        make(wrapper, "div", "sc-railing", {
+          backgroundImage: `url("${deck.rail}")`, width: width+"px", height:(deck.height+30)+"px",
+          left:(-width/2)+"px", top:(top-30)+"px",
+        });
+      }
       const beam = make(wrapper, "img", `sc-beam ${selectedId === edge.id ? "is-selected" : ""} ${fresh.some((e) => e.id === edge.id) ? "is-new" : ""}`, {
         width: `${width}px`,
         height: `${road ? deck.height : 32}px`,
         left: `${-width / 2}px`,
-        top: `${road ? -ROAD.up : -16}px`,
+        top: top+"px",
       });
-      beam.src = road ? deck.src : supportArt(length, mast);
+      beam.src = road ? deck.src : supportArt(length, mast, family);
       beam.alt = "";
       beam.draggable = false;
       const mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
       edgeNodes.set(edge.id, { wrapper, mid, seed: hash(edge.id),
-        projection: road ? `skewY(${Math.atan((b.y - a.y) / (b.x - a.x))}rad)` : `rotate(${angle}rad)`,
+        projection: road ? "" : `rotate(${angle}rad)`,
       });
       if (fresh.some((e) => e.id === edge.id))
         for (const end of [a, b]) particles.emit(end, { count: 9, color: "#f3d9a8", speed: 46, up: 1.1, spread: 1.2, life: 0.55, size: 5 });
@@ -307,14 +371,18 @@ export function createScene(host, level) {
     const moving = frame.phase === "building" || frame.phase === "testing";
     const animate = moving && !frame.reducedMotion;
     root.classList.toggle("is-still", !animate);
-    const p = truckMotion(A, E, view, frame.run, frame.run ? frame.progress : 0);
+    const p = truckMotion(A, E, view, frame.run, frame.run ? frame.progress : 0, vehicle, profiles);
+    supports.classList.toggle("is-broken", !!frame.broken);
     const failure = frame.broken ? frame.collapseSeconds : 0;
     const drop = failure * failure * 7 * WORLD;
     const truckY = p.y + drop;
     const truckX = p.x + failure * 85;
-    truck.style.transform = `translate(${truckX}px, ${truckY}px) rotate(${p.angle + failure * 0.95}rad) scale(${p.scale}) translate(-239px, -306px)`;
+    truck.style.transform = `translate(${truckX}px, ${truckY}px) rotate(${p.angle + failure * 0.95}rad) scale(${p.scale}) translate(-${vehicle.center}px, -${vehicle.axleY}px)`;
     body.style.transform = `translateY(${animate ? p.suspension * 3 : 0}px)`;
-    for (const wheel of wheels) wheel.style.transform = `rotate(${p.spin}rad)`;
+    if (bed) bed.style.transform = body.style.transform;
+    wheels.forEach((wheel, i) => {
+      wheel.style.transform = `rotate(${-p.angle}rad) translateY(${p.travel[i]}px) rotate(${p.angle+p.spin}rad)`;
+    });
     truck.classList.toggle("is-falling", !!frame.broken);
     if (frame.broken && !wasBroken) {
       shake = frame.reducedMotion ? 0 : 0.34;

@@ -61,3 +61,20 @@ it.each(Array.from({ length: 20 }, (_, index) => index))(
     }
   },
 );
+
+// Same crossing, different amounts of material. Level 15 keeps two units,
+// level 10 uses its last piece, and level 3 hits the gold marker exactly.
+it.each([
+  [15, ["g","h","support"], 218, 2],
+  [10, ["f","g","support"], 210, 1],
+  [3, null, 185, 3],
+])("level %i awards stars for material only after a successful crossing", (n, extra, cost, stars) => {
+  const level = levels[n-1];
+  const pairs = extra ? [...solutions[n-1],extra] : solutions[n-1];
+  const nodes = new Map(level.nodes.map(node => [node.id,node]));
+  const edges = pairs.map(([a,b,type="road"]) => createEdge(level,nodes.get(a),nodes.get(b),type));
+  const outcome = getSimulationOutcome(level,edges);
+  expect(outcome.status).toBe("completed");
+  expect(calculateTotalCost(edges)).toBe(cost);
+  expect(calculateStars(level,{...outcome, materialUsed:cost, attempts:3})).toBe(stars);
+});

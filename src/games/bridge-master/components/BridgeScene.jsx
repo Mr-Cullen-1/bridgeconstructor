@@ -1,8 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { canConnectNodes } from "../engine/buildRules.js";
-import { getEdgeKey } from "../engine/graph.js";
 import { createView, projectNode } from "../scene/view.js";
-import { socketOffset } from "../scene/bridgeArt.js";
+import { socketOffset, supportOffset } from "../scene/bridgeArt.js";
 import { createScene } from "../scene/scene2d.js";
 import { svg } from "../assets/design/index.js";
 
@@ -32,8 +31,8 @@ export default function BridgeScene({
   const [hover, setHover] = useState(null);
   const [ready, setReady] = useState(false);
   const camera = useMemo(
-    () => createView(size.width, size.height, insets),
-    [size, insets],
+    () => createView(size.width, size.height, insets, state.level.vehicle.kind),
+    [size, insets, state.level.vehicle.kind],
   );
   const { level } = state;
   // Compact markers that follow the scale of the scene (40 px on desktop, ~32 px on phones). Only the
@@ -61,6 +60,11 @@ export default function BridgeScene({
       : [],
   );
   const projected = new Map(level.nodes.map(n => [n.id, projectNode(n, camera)]));
+  const supportEnd = (id, otherId) => {
+    const point = projected.get(id);
+    const offset = supportOffset(level.nodes.find(n => n.id === id), level.nodes.find(n => n.id === otherId));
+    return { x: point.x + camera.k * offset.x, y: point.y + camera.k * offset.y };
+  };
   // Keep the first lesson on the timber joints. In later lessons the sockets
   // sit behind the driving lane, at the actual ends of the stays.
   const joints = new Map(level.nodes.map(n => {
@@ -68,6 +72,10 @@ export default function BridgeScene({
     const offset = level.difficulty === 1 ? 76 : socketOffset(n);
     return [n.id, { x: p.x, y: p.y + offset * camera.k }];
   }));
+  const previewEnd = (node, other) => state.activeEdgeType === "support"
+    ? supportEnd(node.id, other.id) : joints.get(node.id);
+  const previewStart = preview && previewEnd(selected, target);
+  const previewFinish = preview && previewEnd(target, selected);
 
   useEffect(() => {
     if (typeof ResizeObserver === "undefined") return;
@@ -152,19 +160,12 @@ export default function BridgeScene({
         viewBox={`0 0 ${size.width} ${size.height}`}
         aria-label={t.collection}
       >
-        {!locked &&
-          level.roadNodeIds.slice(1).map((id, i) => {
-            const from = level.roadNodeIds[i];
-            if (edges.some((e) => e.id === getEdgeKey(from, id))) return null;
-            const a = joints.get(from),
-              b = joints.get(id);
-            return <line key={`guide-${from}-${id}`} className="road-guide" x1={a.x} y1={a.y} x2={b.x} y2={b.y} />;
-          })}
         {edges
           .filter((e) => e.isPlayerBuilt)
           .map((edge) => {
-            const positions = edge.type === "road" ? projected : joints;
-            const a = positions.get(edge.fromNodeId), b = positions.get(edge.toNodeId);
+            const { fromNodeId: from, toNodeId: to } = edge;
+            const a = edge.type === "road" ? projected.get(from) : supportEnd(from, to);
+            const b = edge.type === "road" ? projected.get(to) : supportEnd(to, from);
             const length = Math.max(1, Math.hypot(b.x - a.x, b.y - a.y));
             const hitRadius = state.choosingPiece ? 22 : 14;
             const half = edge.type === "road" ? Math.max(hitRadius, 29 * camera.k) : hitRadius;
@@ -197,10 +198,10 @@ export default function BridgeScene({
           })}
         {preview && (
           <line
-            x1={joints.get(selected.id).x}
-            y1={joints.get(selected.id).y}
-            x2={joints.get(target.id).x}
-            y2={joints.get(target.id).y}
+            x1={previewStart.x}
+            y1={previewStart.y}
+            x2={previewFinish.x}
+            y2={previewFinish.y}
             stroke={preview.ok ? "#5fe08a" : "#ff6b4a"}
             strokeWidth="4"
             strokeLinecap="round"
@@ -267,7 +268,8 @@ export default function BridgeScene({
       <div className="hud-top" ref={topRef}>
         {hudTop}
       </div>
-      <div className="hud-bottom" ref={bottomRef}>
+      {/* Preserve the measured inset so the camera stays still through the countdown and drive. */}
+      <div className="hud-bottom" ref={bottomRef} aria-hidden={Boolean(state.run)}>
         <div className="play-tray">{hudBottom}</div>
       </div>
       {countdown > 0 && (

@@ -76,13 +76,18 @@ export const advancedSolutions = [
       "support"
     ],
     [
+      "c",
+      "g",
+      "support"
+    ],
+    [
       "d",
-      "f",
+      "g",
       "support"
     ],
     [
       "e",
-      "f",
+      "g",
       "support"
     ]
   ],

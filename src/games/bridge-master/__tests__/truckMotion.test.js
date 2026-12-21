@@ -31,7 +31,10 @@ it("keeps both tyres on the incline and across both slope transitions", () => {
       const dx = side * 130 * pose.scale;
       const x = pose.x + dx * Math.cos(pose.angle);
       const y = pose.y + dx * Math.sin(pose.angle) + pose.radius;
-      const f = Math.min(1,Math.max(0,(x-start.x)/(end.x-start.x)));
+      // Flat banks ease into the constant gradient over the first and last span.
+      const u = Math.min(4,Math.max(0,4*(x-start.x)/(end.x-start.x)));
+      const ease = t => t*t*(2-t);
+      const f = (u<1 ? ease(u) : u>3 ? 4-ease(4-u) : u)/4;
       expect(y).toBeCloseTo(start.y + f * (end.y - start.y) + ROAD.contact, 2);
     }
   }

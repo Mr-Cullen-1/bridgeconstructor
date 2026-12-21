@@ -31,7 +31,8 @@ it("lets a new player build, undo and test a bridge using accessible controls", 
   }
   expect(go()).not.toBeNull();
   fireEvent.click(go());
-  expect(undo()).toBeDisabled();
+  expect(go()).toBeNull();
+  expect(screen.queryByRole("button", { name: "Ortga qaytarish" })).toBeNull();
 });
 
 it("shows understandable invalid build feedback", () => {
@@ -59,4 +60,20 @@ it("redo brings back an undone segment through the dock and Ctrl+Y", () => {
   fireEvent.click(undo());
   fireEvent.keyDown(screen.getByRole("main"), { key: "y", ctrlKey: true });
   expect(undo()).toBeEnabled();
+});
+
+it("opens the star rules without changing the build, and closes with Escape", () => {
+  render(<BridgeMaster />);
+  start();
+  node("A");
+  node("B");
+  const openRules = screen.getByRole("button", {name:/Yulduzlarni qanday olasiz/});
+  fireEvent.click(openRules);
+  const rules = screen.getByRole("dialog", {name:"Yulduzlarni qanday olasiz?"});
+  expect(rules.querySelectorAll(".star-rule")).toHaveLength(3);
+  expect(rules).toHaveTextContent("Mashina narigi qirg‘oqqa yetishi kerak.");
+  fireEvent.keyDown(rules, {key:"Escape"});
+  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(undo()).toBeEnabled();
+  expect(screen.getByRole("button", { name: "Bo‘lak A–B" })).toBeVisible();
 });

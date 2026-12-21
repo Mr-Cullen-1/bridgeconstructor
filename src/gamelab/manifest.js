@@ -6,7 +6,7 @@ export const SCORE_VERSION = 1;
 export const createManifest = (levelIds) => ({
   contractVersion: 1,
   gameId: "bridge-master",
-  version: "2.2.0",
+  version: "2.3.0",
   kind: "level",
   title: { uz: "Ko‘prik quramiz!", ru: "Строим мост!", en: "Let’s build a bridge!" },
   languages: ["uz", "ru", "en"],

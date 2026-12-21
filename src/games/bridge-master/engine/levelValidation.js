@@ -21,11 +21,7 @@ export function validateLevel(level) {
   for (const key of ["budget", "parBudget", "costPerUnit"])
     check(positive(level[key]), key);
   check(level.parBudget <= level.budget, "parBudget");
-  for (const key of ["stabilityThreshold", "threeStarStability"])
-    check(
-      Number.isFinite(level[key]) && level[key] >= 0 && level[key] <= 1,
-      key,
-    );
+  check(Number.isFinite(level.stabilityThreshold) && level.stabilityThreshold >= 0 && level.stabilityThreshold <= 1, "stabilityThreshold");
   check(positive(level.vehicle.speed), "speed");
   check(positive(level.buildRules.maxEdgeLength), "maxEdgeLength");
   check(

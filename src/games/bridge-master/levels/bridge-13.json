@@ -6,8 +6,7 @@
   "budget": 205,
   "parBudget": 185,
   "costPerUnit": 0.1,
-  "stabilityThreshold": 0.85,
-  "threeStarStability": 0.9,
+  "stabilityThreshold": 0.9,
   "startNodeId": "a",
   "finishNodeId": "e",
   "roadNodeIds": [
@@ -84,8 +83,10 @@
     "stabilityBonus": 250
   },
   "vehicle": {
-    "speed": 140,
-    "width": 34,
-    "height": 20
-  }
+    "kind": "hauler",
+    "speed": 112,
+    "width": 49,
+    "height": 22
+  },
+  "bridgeStyle": "truss"
 }

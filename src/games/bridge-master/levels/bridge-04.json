@@ -7,7 +7,6 @@
   "parBudget": 139,
   "costPerUnit": 0.1,
   "stabilityThreshold": 0.85,
-  "threeStarStability": 0.9,
   "startNodeId": "a",
   "finishNodeId": "e",
   "roadNodeIds": ["a", "b", "c", "d", "e"],

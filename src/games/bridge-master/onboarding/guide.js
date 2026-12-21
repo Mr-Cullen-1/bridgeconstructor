@@ -69,6 +69,7 @@ export function getGuide({ level, edges, selectedNodeId = null, selectedEdgeId =
   );
 
   if (selectedEdgeId) return { ...none, kind: "edge", say: ["pieceSelected"], handTarget: "remove" };
+  if (ready && !plan) return { ...none, kind: "ready", say: ["tryBridge"] };
   if (ready) return { ...none, kind: "ready", say: ["ready"], handTarget: "test" };
 
   // ---- 1. the road ----

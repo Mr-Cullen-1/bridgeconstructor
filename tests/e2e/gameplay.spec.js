@@ -109,6 +109,20 @@ test("running out of planks is explained and the material bar fills", async ({ p
   expect(width).toBeGreaterThan(0.8);
 });
 
+test("lower timber supports use two piers without a pre-drawn route", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 675 });
+  await start(page);
+  await openLevels(page);
+  await page.getByRole("button", { name: "Keyingi sahifa" }).click();
+  await page.getByRole("button", { name: "7-bosqich: Pastki tayanch" }).click();
+  await expect(page.locator(".bridge-scene line")).toHaveCount(0);
+  await connect(page, solutions[6]);
+  await expect(page.locator(".sc-pier")).toHaveCount(2);
+  await expect(page.locator(".robot-bubble-text")).toContainText("Ko‘prikni sinab ko‘ring!");
+  await win(page);
+  await expect(star3(page)).toBeVisible();
+});
+
 test("normal-motion partial bridge drives to the gap and falls", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "no-preference" });
   await start(page);
@@ -116,9 +130,13 @@ test("normal-motion partial bridge drives to the gap and falls", async ({ page }
   await connect(page, [["a", "b"]]);
   await testButton(page).click();
   await expect(page.locator(".countdown")).toBeVisible();
+  await expect(page.locator(".play-tray")).toBeHidden();
   await expect(page.locator(".countdown")).toBeHidden();
+  await expect(page.locator(".play-tray")).toBeHidden();
   await expect(failure(page)).toBeVisible();
   await expect(page.getByRole("dialog")).toContainText("Yo‘lning bir qismi ulanmagan.");
+  await tryAgain(page).click();
+  await expect(page.locator(".play-tray")).toBeVisible();
 });
 
 test("a weak but valid bridge fails, keeps its pieces and succeeds after repair", async ({ page }) => {

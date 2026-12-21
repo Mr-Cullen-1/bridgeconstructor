@@ -1,3 +1,4 @@
+import { steelStock } from "./scene/bridgeArt.js";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { getEdgeKey } from "./engine/graph.js";
 import { levels as defaultLevels } from "./levels/index.js";
@@ -14,7 +15,7 @@ import { getDictionary, normalizeLang } from "./i18n/index.js";
 import BridgeScene from "./components/BridgeScene.jsx";
 import GameToolbar from "./components/GameToolbar.jsx";
 import Modal from "./components/Modal.jsx";
-import Icon from "./components/Icon.jsx";
+import StarRules, { MaterialBar } from "./components/StarRules.jsx";
 import PackIcon from "./components/PackIcon.jsx";
 import RobotBubble from "./components/RobotBubble.jsx";
 import { img, skinVars } from "./assets/design/index.js";
@@ -98,6 +99,7 @@ function Game({
     [lang, config.translations],
   );
   const [showLevels, setShowLevels] = useState(false),
+    [showStarRules, setShowStarRules] = useState(false),
     [showSave, setShowSave] = useState(false),
     [exited, setExited] = useState(false),
     [localScores, setScores] = useState({}),
@@ -190,6 +192,10 @@ function Game({
     rawDispatch({ type: "PAUSE" });
     setShowLevels(true);
   };
+  const closeStarRules = () => {
+    setShowStarRules(false);
+    rawDispatch({ type: "RESUME" });
+  };
   const openSave = () => {
     rawDispatch({ type: "PAUSE" });
     setShowSave(true);
@@ -240,7 +246,7 @@ function Game({
   useEffect(() => {
     if (autoStart && !showLevels && !showSave && !exited) rawDispatch({ type: "START_BUILDING" });
   }, [autoStart, showLevels, showSave, exited, state.level, rawDispatch]);
-  const materialLeft = state.level.budget - derived.budgetUsed;
+  const steel = ["truss", "cable"].includes(state.level.bridgeStyle);
   const levelHint = t.levelHints?.[state.level.id];
 
   // The robot reads the real game state (see onboarding/guide.js): what is built, what is selected, which
@@ -290,7 +296,7 @@ function Game({
     ? "explain"
     : state.phase === "testing"
       ? "idle"
-      : guide.kind === "ready"
+      : guide.kind === "ready" && lesson
         ? "success"
         : state.lastFailure
           ? "retry"
@@ -299,6 +305,7 @@ function Game({
             : "point";
   const skins = useMemo(() => skinVars(), []);
   const hint = () => {
+    if (steel && state.message === "budget") return t.messages.steelBudget;
     if (state.message) return t.messages[state.message];
     if (state.choosingPiece) return t.guide.choosePiece;
     if (state.phase === "testing") return t.testing;
@@ -312,7 +319,9 @@ function Game({
       style={skins}
       lang={lang}
       tabIndex={-1}
-      {...input}
+      onKeyDown={showStarRules ? event => {
+        if (event.key === "Escape") closeStarRules();
+      } : input.onKeyDown}
     >
       <div className="game-shell" ref={shell}>
         <BridgeScene
@@ -336,22 +345,22 @@ function Game({
                 <h1 className="kid-pill">{t.levelShort(levelIndex + 1)}</h1>
               </div>
               <div className="hud-center">
-                {state.level.difficulty > 1 && (
-                  <div
-                    className={`kid-material ${materialLeft <= state.level.budget * 0.15 ? "is-low" : ""} ${derived.budgetUsed > state.level.parBudget ? "is-over" : ""}`}
-                    data-tour="budget"
-                    role="img"
-                    aria-label={t.materialLabel}
-                  >
-                    <img className="kid-logs" src={img("logs")} alt="" />
-                    <div className="kid-bar">
-                      <span className="kid-bar-fill" style={{ width: `${Math.min(100, (derived.budgetUsed / state.level.budget) * 100)}%` }} />
-                      <span className="kid-star" style={{ left: `${(state.level.parBudget / state.level.budget) * 100}%` }}>
-                        <Icon name="star" size={26} />
-                      </span>
-                    </div>
-                  </div>
-                )}
+                <button
+                  type="button"
+                  className="kid-material"
+                  data-tour="budget"
+                  aria-label={(steel ? t.steelLabel : t.materialLabel) + ". " + t.starGuide.title}
+                  aria-haspopup="dialog"
+                  disabled={!!state.run}
+                  onClick={() => {
+                    dispatch({ type: "PAUSE" });
+                    setShowStarRules(true);
+                  }}
+                >
+                  <img className="kid-logs" src={steel ? steelStock : img("logs")} alt="" />
+                  <MaterialBar used={derived.budgetUsed} level={state.level} />
+                  <span className="star-help" aria-hidden="true">?</span>
+                </button>
               </div>
               <div className="hud-right">
                 {reporting.enabled && (
@@ -422,7 +431,10 @@ function Game({
           }}
         />
       )}
-      {!showLevels && !showSave && !exited && state.phase === "paused" && (
+      {showStarRules && (
+        <StarRules t={t} level={state.level} used={derived.budgetUsed} onClose={closeStarRules} />
+      )}
+      {!showStarRules && !showLevels && !showSave && !exited && state.phase === "paused" && (
         <Modal title={t.paused} className="pause-modal">
           <span className="modal-symbol"><PackIcon name="pause" size={40} /></span>
           <p>{t.pausedBody}</p>
@@ -448,6 +460,7 @@ function Game({
         !exited &&
         ["success", "failed"].includes(state.phase) && (
           <ResultModal
+            level={state.level}
             result={state.result}
             reasonCode={state.run?.outcome.reasonCode ?? "weak"}
             saveLine={
@@ -469,7 +482,6 @@ function Game({
             onNext={() => loadLevel(levels[levelIndex + 1])}
             onSelect={selectLevels}
             isLast={levelIndex === levels.length - 1}
-            allCompleted={levels.every((level) => level.id === state.level.id || scores[level.id] > 0)}
             allCompleted={levels.every((level) => level.id === state.level.id || scores[level.id] > 0)}
           />
         )}

@@ -12,7 +12,8 @@ Eski `delivery/BridgeMaster.jsx` (LMS contract v1, `onFinished`) **qayta eksport
 
 - Auditoriya 6–8 yosh: manifest `ageRange: { min: 6 }`; sinf oralig‘i (1–2) manifestda emas, nashr paytida platformada belgilanadi.
 - **Paket 5 bosqich**: `levels/pack.js` → `PACK_SIZE = 5`; eksport va `levelIds` faqat shularni oladi. Qolgan 15 bosqich manba kodida va testlarda saqlangan, lekin topshirilmaydi. Agar 20 bosqichli eski versiya allaqachon nashr qilingan bo‘lsa, `scopes`/rekordlar mos kelishi uchun alohida `gameId` ko‘rib chiqing.
-- Interfeys: kirish oynasi (3 rasmli qadam + «Boshlash»), HUD’da faqat orqaga / «N-bosqich» / ovoz / pauza; pastda robot va bitta qisqa gap; 1-bosqichda faqat «Yurgizing» (yo‘l tayyor bo‘lganda) va ortga tugmasi. Taxta sarfi raqamsiz (chiziq + yulduz belgisi), natija oynasida faqat robot, yulduzlar va bitta gap (ball/material baribir `metrics` orqali yuboriladi).
+- Yuqoridagi material chizig‘i va «?» tugmasi yulduz olish qoidalarini ochadi. Qoida oynasi qurilishni saqlaydi va urinish boshlamaydi. Natijada sarf chizig‘i va olingan yulduzlar sababi ko‘rinadi.
+- Mashina o‘tmasa 0 yulduz beriladi. O‘tsa, sarf sariq belgigacha (shu jumladan teng) bo‘lsa 3, belgidan oshib, material qolsa 2, material tugasa 1 yulduz beriladi. Tayyor bo‘laklar va qayta urinishlar sarfga kirmaydi.
 - Robot yordamchi (2.1.0): holatdan hisoblanadi (`onboarding/guide.js`), skriptsiz. 1-bosqich: A→B→C… har safar bitta nuqta yonadi va qo‘l *bosadi* (sudramaydi); tayyor bo‘lakda namuna chiziq yo‘q; yo‘l tugagach faqat «Yurgizing» tugmasida qo‘l. 2–3-bosqich: yo‘l → ko‘k tugma → «F va A ni ulang!» → «Endi F va B ni ulang!» … → «Ko‘prik tayyor!». 4–5-bosqich: yechim matni yo‘q. × faqat joriy bosqich maslahatini yopadi, robot/«?» qaytaradi; Retry ko‘prikni saqlaydi va muammoli joyni belgilaydi. Murojaat: uz «siz», ru «Вы» (testlanadi). Maslahat urinish yaratmaydi. Audio/TTS yo‘q.
 - Matnlar UZ/RU/EN, har biri 1–2-sinf uchun qayta yozilgan (qisqa gaplar).
 

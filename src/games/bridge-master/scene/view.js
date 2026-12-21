@@ -14,14 +14,14 @@ export const WATER_LEVEL = 478;
 const BOUNDS = { left: 476, right: 1124, top: 218, bottom: 604 };
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 
-export function createView(width, height, insets = {}) {
+export function createView(width, height, insets = {}, vehicleKind) {
   const top = Math.max(0, insets.top ?? 0),
     bottom = Math.max(0, insets.bottom ?? 0);
   const free = Math.max(120, height - top - bottom);
   const w = BOUNDS.right - BOUNDS.left,
     h = BOUNDS.bottom - BOUNDS.top;
   // Reserve enough space on either bank to park the entire truck.
-  const fill = 0.72;
+  const fill = vehicleKind === "hauler" ? 0.665 : 0.72;
   const k = clamp(Math.min((width * fill) / w, (free - 44) / h), 0.2, 1.35);
   const cx = (BOUNDS.left + BOUNDS.right) / 2,
     cy = (BOUNDS.top + BOUNDS.bottom) / 2;

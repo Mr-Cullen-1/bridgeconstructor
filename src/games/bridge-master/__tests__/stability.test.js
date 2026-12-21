@@ -64,7 +64,6 @@ export const braced = {
   budget: 200,
   parBudget: 135,
   stabilityThreshold: 0.8,
-  threeStarStability: 0.9,
   nodes: [
     { id: "a", x: 120, y: 300, type: "anchor" },
     { id: "b", x: 400, y: 300, type: "road" },
@@ -232,8 +231,10 @@ it("disconnected decorative triangles do not increase stability", () => {
 });
 it.each([
   ["failed", 0, 1, 0],
-  ["completed", 70, 0.8, 1],
-  ["completed", 56, 0.8, 2],
+  ["completed", 80, 1, 1],
+  ["completed", 79, 1, 2],
+  ["completed", 57, 0.8, 2],
+  ["completed", 56, 0.8, 3],
   ["completed", 56, 0.9, 3],
 ])("assigns stars for %s %i %f", (status, materialUsed, stabilityScore, want) =>
   expect(

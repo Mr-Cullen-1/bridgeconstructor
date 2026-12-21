@@ -7,10 +7,15 @@
   "parBudget": 185,
   "costPerUnit": 0.1,
   "stabilityThreshold": 0.85,
-  "threeStarStability": 0.9,
   "startNodeId": "a",
   "finishNodeId": "e",
-  "roadNodeIds": ["a", "b", "c", "d", "e"],
+  "roadNodeIds": [
+    "a",
+    "b",
+    "c",
+    "d",
+    "e"
+  ],
   "supportPolicy": "braced",
   "nodes": [
     {
@@ -52,7 +57,10 @@
   ],
   "fixedEdges": [],
   "buildRules": {
-    "allowedEdgeTypes": ["road", "support"],
+    "allowedEdgeTypes": [
+      "road",
+      "support"
+    ],
     "maxEdgeLength": 350,
     "allowDuplicateEdges": false
   },
@@ -72,5 +80,6 @@
     "speed": 140,
     "width": 34,
     "height": 20
-  }
+  },
+  "bridgeStyle": "rope"
 }

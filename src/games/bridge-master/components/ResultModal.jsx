@@ -1,3 +1,4 @@
+import { MaterialBar } from "./StarRules.jsx";
 import Modal from "./Modal.jsx";
 import Icon from "./Icon.jsx";
 import PackIcon from "./PackIcon.jsx";
@@ -11,10 +12,9 @@ const confetti = Array.from({ length: 24 }, (_, i) => ({
   spin: (i % 2 ? 1 : -1) * (240 + i * 23),
   size: 6 + (i % 5),
 }));
-// For grades 1-2 the result is the robot, the stars and one sentence. The numbers (score, material,
-// strength) are still reported to the platform, but a child does not need to read them.
 export default function ResultModal({
   result,
+  level,
   t,
   onRetry,
   onReplay,
@@ -47,11 +47,17 @@ export default function ResultModal({
           />
         ))}
       </div>
+      {success && (
+        <div className="result-meter">
+          <MaterialBar used={result.materialUsed} level={level} />
+        </div>
+      )}
       <p className="result-say">
         {success
-          ? t.successBody
+          ? t.starGuide.rules[result.stars-1]
           : (t.failureReasons?.[reasonCode] ?? t.failedBody)}
       </p>
+      {success && result.stars < 3 && <p className="result-hint">{t.starGuide.hint}</p>}
       {success && allCompleted && <p className="result-say result-done">{t.allDone}</p>}
       {saveLine}
       <div className="modal-actions">
