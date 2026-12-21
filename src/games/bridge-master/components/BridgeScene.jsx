@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { canConnectNodes } from "../engine/buildRules.js";
 import { getEdgeKey } from "../engine/graph.js";
 import { createView, projectNode } from "../scene/view.js";
+import { socketOffset } from "../scene/bridgeArt.js";
 import { createScene } from "../scene/scene2d.js";
 import { svg } from "../assets/design/index.js";
 
@@ -59,11 +60,14 @@ export default function BridgeScene({
       ? edges.filter((e) => e.isPlayerBuilt && e.type === "road").flatMap((e) => [e.fromNodeId, e.toNodeId])
       : [],
   );
-  const projected = new Map(
-    level.nodes.map(n => [n.id, projectNode(n, camera)]),
-  );
-  // Put the first lesson's dots on the lower timber joints, clear of the tyres.
-  const jointOffset = level.difficulty === 1 ? 76 * camera.k : 0;
+  const projected = new Map(level.nodes.map(n => [n.id, projectNode(n, camera)]));
+  // Keep the first lesson on the timber joints. In later lessons the sockets
+  // sit behind the driving lane, at the actual ends of the stays.
+  const joints = new Map(level.nodes.map(n => {
+    const p = projected.get(n.id);
+    const offset = level.difficulty === 1 ? 76 : socketOffset(n);
+    return [n.id, { x: p.x, y: p.y + offset * camera.k }];
+  }));
 
   useEffect(() => {
     if (typeof ResizeObserver === "undefined") return;
@@ -152,15 +156,15 @@ export default function BridgeScene({
           level.roadNodeIds.slice(1).map((id, i) => {
             const from = level.roadNodeIds[i];
             if (edges.some((e) => e.id === getEdgeKey(from, id))) return null;
-            const a = projected.get(from),
-              b = projected.get(id);
-            return <line key={`guide-${from}-${id}`} className="road-guide" transform={`translate(0 ${jointOffset})`} x1={a.x} y1={a.y} x2={b.x} y2={b.y} />;
+            const a = joints.get(from),
+              b = joints.get(id);
+            return <line key={`guide-${from}-${id}`} className="road-guide" x1={a.x} y1={a.y} x2={b.x} y2={b.y} />;
           })}
         {edges
           .filter((e) => e.isPlayerBuilt)
           .map((edge) => {
-            const a = projected.get(edge.fromNodeId),
-              b = projected.get(edge.toNodeId);
+            const positions = edge.type === "road" ? projected : joints;
+            const a = positions.get(edge.fromNodeId), b = positions.get(edge.toNodeId);
             const length = Math.max(1, Math.hypot(b.x - a.x, b.y - a.y));
             const half = edge.type === "road" ? Math.max(14, 29 * camera.k) : 14;
             const offset = edge.type === "road" ? -9 * camera.k : 0;
@@ -191,11 +195,10 @@ export default function BridgeScene({
           })}
         {preview && (
           <line
-            transform={`translate(0 ${jointOffset})`}
-            x1={projected.get(selected.id).x}
-            y1={projected.get(selected.id).y}
-            x2={projected.get(target.id).x}
-            y2={projected.get(target.id).y}
+            x1={joints.get(selected.id).x}
+            y1={joints.get(selected.id).y}
+            x2={joints.get(target.id).x}
+            y2={joints.get(target.id).y}
             stroke={preview.ok ? "#5fe08a" : "#ff6b4a"}
             strokeWidth="4"
             strokeLinecap="round"
@@ -204,10 +207,13 @@ export default function BridgeScene({
           />
         )}
         {level.nodes.map((node) => {
-          const p = projected.get(node.id),
+          const p = joints.get(node.id),
             active = state.selectedNodeId === node.id,
             cue = cueNodeId === node.id,
             checked = connected.has(node.id) && !active;
+          const sideLabel = node.type === "joint" && camera.k < 0.6;
+          const labelX = p.x + (sideLabel ? nodeSize * .92 : 0);
+          const labelY = p.y + (sideLabel ? -tag * .535 : nodeSize * .5 - 1);
           const hovered = preview?.b.id === node.id;
           const skin = active || cue ? "node-selected" : hovered ? (preview.ok ? "node-valid" : "node-invalid") : node.type === "anchor" ? "node-anchor" : "node-idle";
           return (
@@ -220,7 +226,6 @@ export default function BridgeScene({
               data-tour={`node-${node.id}`}
               aria-pressed={active}
               aria-describedby={cue ? hintId : undefined}
-              transform={`translate(0 ${jointOffset})`}
               className={`node-marker ${active ? "selected" : ""} ${cue ? "tutorial-node" : ""}`}
               onPointerEnter={() => setHover(node.id)}
               onPointerLeave={() => setHover(null)}
@@ -247,8 +252,8 @@ export default function BridgeScene({
               />
               <circle className="node-core" cx={p.x} cy={p.y} r="6" fill="transparent" pointerEvents="none" />
               {cue && <path d={`M${p.x - 5} ${p.y - nodeSize * 0.62 - 8}l5 5 5-5`} fill="none" stroke="#ffc736" strokeWidth="4" strokeLinecap="round" strokeLinejoin="round" pointerEvents="none" />}
-              <image href={svg("node-label")} x={p.x - tag / 2} y={p.y + nodeSize * 0.5 - 1} width={tag} height={tag * 1.07} pointerEvents="none" />
-              <text className="node-label" x={p.x} y={p.y + nodeSize * 0.5 - 1 + (tag * 1.07) / 2} fontSize={Math.round(tag * 0.52)} textAnchor="middle" dominantBaseline="central" pointerEvents="none">
+              <image href={svg("node-label")} x={labelX - tag / 2} y={labelY} width={tag} height={tag * 1.07} pointerEvents="none" />
+              <text className="node-label" x={labelX} y={labelY + (tag * 1.07) / 2} fontSize={Math.round(tag * 0.52)} textAnchor="middle" dominantBaseline="central" pointerEvents="none">
                 {node.id.toUpperCase()}
               </text>
             </g>

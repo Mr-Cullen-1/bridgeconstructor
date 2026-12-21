@@ -48,12 +48,32 @@ export function timberDeck(width, trestle) {
     ${[0,width].map(x => `<g transform="translate(${x} 50)"><rect x="-10" y="-12" width="20" height="24" rx="3" fill="url(#iron)" stroke="#302336" stroke-width="2"/>${rivet(-5,0)}${rivet(5,0)}</g>`).join("")}`) };
 }
 
-export function steelGirder(width) {
-  const n = Math.max(2, Math.round(width / 32));
-  const step = (width - 24) / n;
-  return art(width, 26, `<defs>${pin}${gradient("blue", ["#effbff","#82caff","#356ac4","#203e83"])}</defs>
-    <rect x="8" y="3" width="${width - 16}" height="20" fill="#1b3c83" rx="4"/>
-    ${repeat(n, i => `<path d="M${12 + i * step} 21l${step / 2} -16l${step / 2} 16" fill="none" stroke="#93c9ff" stroke-width="4"/>`)}
-    ${[1,19].map(y => `<rect x="9" y="${y}" width="${width - 18}" height="6" fill="url(#blue)" stroke="#142e65"/>`).join("")}
-    ${[13,width-13].map(x => `<circle cx="${x}" cy="13" r="12" fill="url(#blue)" stroke="#162657" stroke-width="2"/>${rivet(x,13,6)}`).join("")}`);
+// Stays run along the far edge of the road. Use the same sockets for the artwork,
+// the touch targets and the preview, without changing the level graph.
+export const socketOffset = node => node.type === "joint" ? -12 : -ROAD.up;
+
+// The local x axis points down from the top joint towards the deck.
+// The mast bears on a wide foot, while the angled stays terminate in slim steel sleeves.
+export function supportArt(length, mast) {
+  const end = length + 16;
+  const defs = `<defs>${pin}
+    ${gradient("steel", ["#193460","#447dc2","#99d6ff","#3876bb","#173b79"])}
+    ${gradient("collar", ["#fff2ac","#f6b33e","#bc5b13"])}
+    ${gradient("wire", ["#254b86","#cbeeff","#77b8ed","#215596"])}
+  </defs>`;
+  const tower = `<path d="M12 9 L${end} 3 V29 L12 23Z" fill="url(#steel)" stroke="#173764" stroke-width="2"/>
+    <path d="M22 12 L${end - 8} 9 M22 20 L${end - 8} 23" stroke="#174883" stroke-width="1.5" fill="none"/>
+    <rect x="${end - 13}" y="2" width="6" height="28" rx="1" fill="url(#collar)" stroke="#6d411a"/>
+    <rect x="${end - 7}" y="1" width="8" height="30" rx="2" fill="url(#steel)" stroke="#173764" stroke-width="2"/>
+    <rect x="3" y="5" width="20" height="22" rx="4" fill="url(#steel)" stroke="#173764" stroke-width="2"/>
+    <path d="M4 6V26M23 6V26" stroke="#ffcb59" stroke-width="3"/>
+    ${rivet(13,16,3.6)}`;
+  const stay = `<rect x="16" y="12" width="${length}" height="8" fill="url(#wire)" stroke="#173764" stroke-width="2"/>
+    <path d="M16 14H${end}" stroke="#eafaff" stroke-width="1.4"/>
+    <path d="M${end - 26} 10 L${end} 8 V24 L${end - 26} 22Z" fill="url(#steel)" stroke="#173764" stroke-width="1.8"/>
+    <rect x="${end - 24}" y="10" width="4" height="12" fill="url(#collar)"/>
+    <rect x="${end - 7}" y="8" width="14" height="16" rx="3" fill="url(#steel)" stroke="#173764" stroke-width="2"/>
+    ${rivet(end,16,2.8)}
+    <circle cx="16" cy="16" r="7" fill="url(#steel)" stroke="#173764" stroke-width="2"/>${rivet(16,16)}`;
+  return art(length + 32, 32, defs + (mast ? tower : stay));
 }

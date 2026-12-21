@@ -1,6 +1,6 @@
 import { img, svg, sizeOf } from "../assets/design/index.js";
 import { toStage, UNITS, WATER_LEVEL, visibleStage } from "./view.js";
-import { ROAD, steelGirder, timberDeck } from "./bridgeArt.js";
+import { ROAD, socketOffset, supportArt, timberDeck } from "./bridgeArt.js";
 import { TRUCK, truckMotion } from "./truckMotion.js";
 
 // Layered 2D illustration of the bridge site, built from the design pack: backdrop plate, water,
@@ -198,6 +198,7 @@ export function createScene(host, level) {
   world.insertBefore(world.lastChild, world.firstChild);
 
   // ---- Bridge beams, truck, particles ----
+  const supports = make(stage, "div", "sc-layer sc-supports");
   const beams = make(stage, "div", "sc-layer sc-beams");
   const truck = make(stage, "div", "sc-truck");
   const body = make(truck, "img", "sc-body");
@@ -251,6 +252,7 @@ export function createScene(host, level) {
   }
 
   function clearBridge() {
+    supports.textContent = "";
     beams.textContent = "";
     edgeNodes = new Map();
   }
@@ -258,28 +260,36 @@ export function createScene(host, level) {
     clearBridge();
     const fresh = knownEdges ? edges.filter((e) => e.isPlayerBuilt && !knownEdges.has(e.id)) : [];
     knownEdges = new Set(edges.map((e) => e.id));
+    const nodes = new Map(level.nodes.map(n => [n.id, n]));
+    const position = (id, road) => {
+      const node = nodes.get(id);
+      const point = toStage(node);
+      if (!road) point.y += socketOffset(node);
+      return point;
+    };
     for (const edge of edges) {
-      const a = toStage(level.nodes.find((n) => n.id === edge.fromNodeId)),
-        b = toStage(level.nodes.find((n) => n.id === edge.toNodeId));
-      const length = Math.hypot(b.x - a.x, b.y - a.y),
-        angle = (Math.atan2(b.y - a.y, b.x - a.x) * 180) / Math.PI;
       const road = edge.type === "road";
-      const wrapper = make(beams, "div", `sc-edge sc-edge-${edge.type}`);
+      let a = position(edge.fromNodeId, road), b = position(edge.toNodeId, road);
+      if (!road && a.y > b.y) [a, b] = [b, a];
+      const length = Math.hypot(b.x - a.x, b.y - a.y),
+        angle = Math.atan2(b.y - a.y, b.x - a.x);
       const span = Math.abs(b.x - a.x);
+      const mast = !road && span < 1;
+      const wrapper = make(road ? beams : supports, "div", `sc-edge sc-edge-${edge.type}${mast ? " sc-mast" : ""}`);
       const deck = road ? timberDeck(span, level.difficulty === 1) : null;
-      const width = road ? span + 1 : length + 26;
+      const width = road ? span + 1 : length + 32;
       const beam = make(wrapper, "img", `sc-beam ${selectedId === edge.id ? "is-selected" : ""} ${fresh.some((e) => e.id === edge.id) ? "is-new" : ""}`, {
         width: `${width}px`,
-        height: `${road ? deck.height : 26}px`,
+        height: `${road ? deck.height : 32}px`,
         left: `${-width / 2}px`,
-        top: `${road ? -ROAD.up : -13}px`,
+        top: `${road ? -ROAD.up : -16}px`,
       });
-      beam.src = road ? deck.src : steelGirder(width);
+      beam.src = road ? deck.src : supportArt(length, mast);
       beam.alt = "";
       beam.draggable = false;
       const mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
       edgeNodes.set(edge.id, { wrapper, mid, seed: hash(edge.id),
-        projection: road ? `skewY(${Math.atan((b.y - a.y) / (b.x - a.x))}rad)` : `rotate(${angle}deg)`,
+        projection: road ? `skewY(${Math.atan((b.y - a.y) / (b.x - a.x))}rad)` : `rotate(${angle}rad)`,
       });
       if (fresh.some((e) => e.id === edge.id))
         for (const end of [a, b]) particles.emit(end, { count: 9, color: "#f3d9a8", speed: 46, up: 1.1, spread: 1.2, life: 0.55, size: 5 });

@@ -6,7 +6,9 @@ const round = Math.round;
 // Bound every corner of the rotated glove, including its cuff, shadow and tap.
 function placeHand(point, side, base, button) {
   const size = Math.max(1, Math.min(1.6, base.width / 330, base.height / 340));
-  const angles = side === "node" ? [-146, 146, 180, 66, -66] : [-46, -67, -22, 0, -104, -146, 180];
+  const angles = side === "node"
+    ? [-141, 141, 180, -63, 63]
+    : [-46, -67, -22, 0, -104, -146, 180];
   for (let scale = size; scale >= 0.65; scale -= 0.1) {
     for (const angle of angles) {
       const a = angle * Math.PI / 180;

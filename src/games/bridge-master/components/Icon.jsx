@@ -5,7 +5,7 @@ const paths = {
   undo: "M9 5 4 10l5 5M4 10h10a6 6 0 0 1 0 12",
   redo: "m15 5 5 5-5 5M20 10H10a6 6 0 0 0 0 12",
   trash: "M4 6h16M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7m4-7v7",
-  reset: "M4 10a8 8 0 1 1 1 9M4 4v6h6",
+  reset: [{ d: "M5 8a8.3 8.3 0 1 1 .5 9" }, { d: "M2 2.8V11h8.2Z", solid: true }],
   play: "m8 4 12 8-12 8V4Z",
   pause: "M8 4v16M16 4v16",
   sound: "M11 4 6 8H3v8h3l5 4V4Zm4 4a6 6 0 0 1 0 8m3-11a10 10 0 0 1 0 14",

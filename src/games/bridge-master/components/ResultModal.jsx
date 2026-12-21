@@ -2,14 +2,14 @@ import Modal from "./Modal.jsx";
 import Icon from "./Icon.jsx";
 import PackIcon from "./PackIcon.jsx";
 import Mascot from "./Mascot.jsx";
-const confetti = Array.from({ length: 30 }, (_, i) => ({
-  // Only the outer 7% on each side: the text and the buttons in the middle are never covered.
-  left: i % 2 ? 1 + ((i * 37 + 11) % 6) : 93 + ((i * 37 + 11) % 6),
-  delay: (i % 10) * 0.07,
-  fall: 1.7 + (i % 5) * 0.28,
+const confetti = Array.from({ length: 24 }, (_, i) => ({
+  // Start along both shoulders of the panel, outside the reading column.
+  left: i % 2 ? 2 + ((i * 5) % 9) : 88 + ((i * 7) % 9),
+  delay: i * 0.036,
+  fall: 1.55 + ((i * 7) % 13) * 0.08,
   color: ["#ffd54a", "#ff6b4a", "#5fe08a", "#6c9bff", "#ff8bd0"][i % 5],
   spin: (i % 2 ? 1 : -1) * (240 + i * 23),
-  size: 7 + (i % 4) * 2,
+  size: 6 + (i % 5),
 }));
 // For grades 1-2 the result is the robot, the stars and one sentence. The numbers (score, material,
 // strength) are still reported to the platform, but a child does not need to read them.
@@ -61,13 +61,13 @@ export default function ResultModal({
               <PackIcon name="arrow-right" />
             </button>
             <button className="secondary" onClick={onReplay}>
-              <PackIcon name="restart" />
+              <Icon name="reset" className="replay-arrow" strokeWidth={2.5} />
               {t.replay}
             </button>
           </>
         ) : (
           <button className="primary" onClick={onRetry}>
-            <PackIcon name="restart" />
+            <Icon name="reset" className="replay-arrow" strokeWidth={2.5} />
             {t.retry}
           </button>
         )}

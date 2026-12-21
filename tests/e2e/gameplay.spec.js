@@ -13,6 +13,15 @@ test("the five levels of the pack can be completed, replayed and selected", asyn
   await start(page);
   for (let i = 0; i < 5; i++) {
     await connect(page, solutions[i]);
+    if (i > 0) {
+      // The mast stands on the far edge of the planks, clear of the tyres.
+      const mast = await page.locator(".sc-mast img").boundingBox();
+      const socket = await page.locator(`[data-tour="node-${i === 1 ? "b" : "c"}"] .node-core`).boundingBox();
+      const roads = await page.locator(".sc-edge-road img").evaluateAll(elements =>
+        elements.map(el => el.getBoundingClientRect().top));
+      expect(Math.abs(mast.x + mast.width / 2 - socket.x - socket.width / 2)).toBeLessThan(1);
+      expect(Math.min(...roads.map(y => Math.abs(y - socket.y - socket.height / 2)))).toBeLessThan(1);
+    }
     await win(page);
     await expect(star3(page)).toBeVisible();
     if (i < 4) await page.getByRole("button", { name: "Keyingisi" }).click();
@@ -148,4 +157,8 @@ test("pause freezes an active test and resumes through success", async ({ page }
   await expect(page.getByRole("dialog", { name: "Dam olamizmi?" })).toBeVisible();
   await page.getByRole("button", { name: "Davom etish" }).click();
   await expect(page.getByRole("dialog", { name: "Barakalla!" })).toBeVisible();
+  const confetti = page.locator(".confetti i");
+  await expect(confetti.first()).toBeAttached();
+  await confetti.evaluateAll(pieces => Promise.all(pieces.flatMap(piece => piece.getAnimations().map(a => a.finished))));
+  expect(await confetti.evaluateAll(pieces => pieces.every(piece => getComputedStyle(piece).opacity === "0"))).toBe(true);
 });
