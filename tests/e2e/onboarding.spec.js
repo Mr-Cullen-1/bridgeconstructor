@@ -166,7 +166,7 @@ test("level two: one hint after another, never a stale one", async ({ page, isMo
   await goToLevel(page, isMobile, 2, "Tayanchli ko‘prik");
   await expect(say(page)).toContainText("Avval yo‘lni ulang!");
   await link(page, [["A", "B"], ["B", "E"]], isMobile);
-  await expect(say(page)).toContainText("Ko‘k tugmani bosing!");
+  await expect(say(page)).toContainText("«Tayanch» tugmasini bosing!");
   await expect(page.locator(".guide")).toHaveAttribute("data-hand", "tool-support");
   await press(page.getByRole("button", { name: "Tayanch", exact: true }), isMobile);
   await expect(say(page)).toContainText("F va A ni ulang!");
@@ -211,9 +211,38 @@ test("after a failed test the bridge stays, the problem spot is marked and the r
   await page.screenshot({ path: `${SHOTS}/guide-6-failed-${tag}.png` });
   await press(page.getByRole("button", { name: "Yana urinish" }), isMobile);
   await expect(page.locator(".edge-hit")).toHaveCount(2); // the built road is still there
-  await expect(say(page)).toContainText("Ko‘k tugmani bosing!");
+  await expect(say(page)).toContainText("«Tayanch» tugmasini bosing!");
   await expect(hand(page)).toHaveCount(1);
   await page.screenshot({ path: `${SHOTS}/guide-7-retry-help-${tag}.png` });
+});
+
+test("the bin teaches selection before removing only the chosen plank", async ({ page, isMobile }) => {
+  await page.goto("/");
+  await start(page, isMobile);
+  await goToLevel(page, isMobile, 2, "Tayanchli ko‘prik");
+  const bin = page.locator('[data-tour="remove"]');
+  const support = page.locator(".tool-support");
+  await expect(bin).toBeDisabled();
+  await expect(support).toHaveCSS("filter", "none");
+  await expect(support.locator("span")).toBeVisible();
+  await link(page, [["A", "B"], ["B", "E"]], isMobile);
+  await expect(say(page)).toContainText("«Tayanch» tugmasini bosing!");
+  await press(bin, isMobile);
+  await expect(say(page)).toContainText("O‘chirmoqchi bo‘lgan bo‘lakni bosing.");
+  await expect(page.locator(".edge-hit.is-choice")).toHaveCount(2);
+  await expect(hand(page)).toHaveCount(0);
+  const plank = page.getByRole("button", { name: "Bo‘lak A–B" });
+  await press(plank, isMobile);
+  await expect(plank).toHaveAttribute("aria-pressed", "true");
+  await expect(page.locator(".guide")).toHaveAttribute("data-hand", "remove");
+  await expect(say(page)).toContainText("Endi «O‘chirish» tugmasini bosing.");
+  await expect(page.locator(".edge-hit")).toHaveCount(2);
+  await press(bin, isMobile);
+  await expect(plank).toHaveCount(0);
+  await expect(page.locator(".edge-hit")).toHaveCount(1);
+  await press(undoButton(page), isMobile);
+  await expect(plank).toHaveCount(1);
+  await expect(say(page)).toContainText("«Tayanch» tugmasini bosing!");
 });
 
 test("the guide stays on screen with the page unscrolled", async ({ page, isMobile }) => {

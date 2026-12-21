@@ -16,6 +16,7 @@ export const initialState = (level, sessionId, classLevel = 5) => ({
   future: [],
   selectedNodeId: null,
   selectedEdgeId: null,
+  choosingPiece: false,
   activeEdgeType: "road",
   message: null,
   attempts: 0,
@@ -29,6 +30,7 @@ export const initialState = (level, sessionId, classLevel = 5) => ({
 const buildingActions = new Set([
   "SELECT_NODE",
   "SELECT_EDGE",
+  "CHOOSE_PIECE",
   "SET_EDGE_TYPE",
   "ADD_EDGE",
   "REMOVE_EDGE",
@@ -41,6 +43,9 @@ const buildingActions = new Set([
 export function gameReducer(state, action) {
   if (buildingActions.has(action.type) && state.phase !== "building")
     return state;
+  // Asking for help with the bin never arms a destructive click. Any edit ends the hint.
+  if (state.choosingPiece && buildingActions.has(action.type) && action.type !== "CHOOSE_PIECE")
+    state = { ...state, choosingPiece: false };
   switch (action.type) {
     case "START_BUILDING":
       return state.phase === "intro" ? { ...state, phase: "building" } : state;
@@ -90,10 +95,14 @@ export function gameReducer(state, action) {
         message: null,
       };
     }
+    case "CHOOSE_PIECE":
+      return state.playerEdges.length
+        ? { ...state, choosingPiece: !state.choosingPiece, selectedNodeId: null, selectedEdgeId: null, message: null }
+        : state;
     case "SELECT_EDGE":
       return {
         ...state,
-        selectedEdgeId: action.edgeId,
+        selectedEdgeId: state.selectedEdgeId === action.edgeId ? null : action.edgeId,
         selectedNodeId: null,
         message: null,
       };

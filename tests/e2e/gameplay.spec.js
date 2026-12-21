@@ -79,7 +79,7 @@ test("level four: the failure screen names one reason without giving the answer,
   await expect(failure(page)).toBeVisible();
   await expect(failure(page)).toContainText("Bu yerga tayanch qo‘shing.");
   await tryAgain(page).click();
-  await page.getByRole("button", { name: "Tanlangan bo‘lakni o‘chirish" }).waitFor();
+  await page.getByRole("button", { name: "O‘chirish", exact: true }).waitFor();
   for (const pair of ["A–B", "B–C", "C–D", "D–E"]) {
     await page.getByRole("button", { name: `Bo‘lak ${pair}`, exact: true }).click();
     await page.getByRole("button", { name: "Tanlangan bo‘lakni o‘chirish", exact: true }).click();

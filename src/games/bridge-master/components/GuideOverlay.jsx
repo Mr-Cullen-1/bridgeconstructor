@@ -4,8 +4,22 @@ import Hand from "./Hand.jsx";
 const round = Math.round;
 
 // Bound every corner of the rotated glove, including its cuff, shadow and tap.
-function placeHand(point, side, base, button) {
+function placeHand(point, side, base, button, target) {
   const size = Math.max(1, Math.min(1.6, base.width / 330, base.height / 340));
+  // On phones the material buttons sit above the other controls. Point in from the free side.
+  if (button && target.startsWith("tool-") && base.width <= 520 && base.height > 560) {
+    const left = target === "tool-road";
+    const x = left ? button.left - base.left + 6 : button.right - base.left - 6;
+    return { x, y: point.y + button.height / 2, side, angle: left ? 90 : -90,
+      scale: Math.min(size, (Math.min(x, base.width - x) - 5) / 56) };
+  }
+  if (button && target !== "test") {
+    const above = base.height <= 560;
+    const y = above ? point.y - 3 : point.y + button.height + 6;
+    const space = above ? y : base.height - y;
+    return { x: point.x, y, side, angle: above ? 180 : 0,
+      scale: Math.min(size, 1.2, (space - 8) / 56, base.height <= 340 ? 0.78 : 1.2) };
+  }
   const angles = side === "node"
     ? [-141, 141, 180, -63, 63]
     : [-46, -67, -22, 0, -104, -146, 180];
@@ -54,7 +68,7 @@ function useLayout(rootRef, focus) {
           } else {
             const r = el?.getBoundingClientRect();
             if (r && r.width) {
-              hand = placeHand({ x: r.left + r.width / 2 - base.left, y: r.top - base.top }, "button", base, r);
+              hand = placeHand({ x: r.left + r.width / 2 - base.left, y: r.top - base.top }, "button", base, r, focus.handTarget);
             }
           }
         }

@@ -68,7 +68,7 @@ export function getGuide({ level, edges, selectedNodeId = null, selectedEdgeId =
     findPath(edges.filter((e) => e.type === "road"), level.startNodeId, level.finishNodeId, level.nodes),
   );
 
-  if (selectedEdgeId) return { ...none, kind: "edge", say: ["pieceSelected"] };
+  if (selectedEdgeId) return { ...none, kind: "edge", say: ["pieceSelected"], handTarget: "remove" };
   if (ready) return { ...none, kind: "ready", say: ["ready"], handTarget: "test" };
 
   // ---- 1. the road ----
@@ -126,8 +126,8 @@ export function getGuide({ level, edges, selectedNodeId = null, selectedEdgeId =
   const loose = path.filter(
     (id) => !anchors.some((anchor) => findPath(level.supportPolicy === "braced" ? supportEdges : edges, id, anchor, level.nodes)),
   );
+  if (activeEdgeType !== "support") return { ...none, kind: "support-tool", say: ["supportTool"], handTarget: "tool-support", warnEdge };
   if (outcome.reasonCode === "noSupport" || !supportEdges.length) {
-    if (activeEdgeType !== "support") return { ...none, kind: "support-tool", say: ["supportTool"], handTarget: plan ? "tool-support" : null };
     if (selectedNodeId) return { ...none, kind: "support-more", say: ["chooseNext"] };
     if (afterFailure && loose.length) return { ...none, kind: "support-more", say: ["supportHere"], cueNodeId: loose[0], marks: loose };
     return { ...none, kind: "support-more", say: ["supportMore"] };

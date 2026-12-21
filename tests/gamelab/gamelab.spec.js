@@ -269,7 +269,7 @@ test.describe("exported delivery/gamelab/Game.jsx", () => {
     await testButton(page).click();
     await expect(page.getByRole("dialog", { name: "Hechqisi yo‘q!" })).toContainText("Bu yerga tayanch qo‘shing.");
     await page.getByRole("button", { name: "Yana urinish" }).click();
-    await expect(page.locator(".robot-bubble-text")).toContainText("Ko‘k tugmani bosing!");
+    await expect(page.locator(".robot-bubble-text")).toContainText("«Tayanch» tugmasini bosing!");
     await connect(page, solutions[1].filter(([, , type]) => type === "support"));
     await expect(page.locator(".robot-bubble-text")).toContainText("Ko‘prik tayyor!");
     await testButton(page).click();

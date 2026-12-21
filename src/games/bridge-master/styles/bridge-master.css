@@ -48,7 +48,9 @@
   .bridge-app .node-marker[aria-disabled="false"], .bridge-app .edge-hit[aria-disabled="false"],
   .bridge-app button:not(:disabled) { cursor: url("../assets/tap-hand.svg?inline") 13 1, pointer; }
 }
+.edge-hit.is-choice { fill: #fff4a933; stroke: #fff2a3; stroke-width: 2; stroke-dasharray: 6 4; }
 .edge-hit:hover, .edge-hit:focus-visible { fill: #ffc73633; stroke: #ffc736; stroke-width: 2; outline: none; }
+.edge-hit[aria-pressed="true"] { fill: #ff606035; stroke: #ffecbd; stroke-width: 3; stroke-dasharray: none; }
 
 /* ----- HUD containers: they never block the scene, only their children do ----- */
 .hud-top, .hud-bottom { position: absolute; left: 0; right: 0; z-index: 6; pointer-events: none; }
@@ -127,10 +129,9 @@
 .dock-tools { display: flex; gap: 10px; }
 .tool-btn { position: relative; display: inline-flex; align-items: center; justify-content: center; gap: 10px; min-height: 64px; padding: 0 26px 0 16px; border-radius: 999px; font-size: 22px; font-weight: 900; color: #fff; border: 3px solid #ffffffaa; box-shadow: inset 0 3px 0 #ffffff55, 0 6px 8px #0a104066; }
 .tool-road { color: #4a2a05; background: linear-gradient(180deg, #ffd45a, #e9a014); }
-.tool-support { background: linear-gradient(180deg, #86a8ff, #3a52e6); }
+.tool-support { background: linear-gradient(180deg, #3986ff, #1645ce); text-shadow: 0 1px 2px #103b9c; }
 .tool-btn .pk-icon { width: 34px; height: 34px; }
 .tool-road .pk-icon { filter: brightness(0) opacity(.72); }
-.tool-btn:not(.active) { filter: saturate(.5) brightness(.78); }
 .tool-btn.active { outline: 4px solid #fff; outline-offset: 2px; }
 .tool-btn:disabled { opacity: .6; }
 .tool-check { position: absolute; top: -12px; right: -8px; width: 32px; height: 32px; filter: drop-shadow(0 2px 3px #0a104066); }
@@ -139,6 +140,12 @@
 .dock-round:disabled { opacity: .42; }
 .dock-round:not(:disabled):active { transform: translateY(2px); }
 .dock-round .pk-icon { width: 28px; height: 28px; }
+.dock-round.dock-remove {
+  min-width: 78px; border-radius: 18px; padding: 0 4px; align-content: center;
+  font-size: 14px; font-weight: 900; line-height: 1.05; color: white;
+}
+.dock-remove .pk-icon { width: 24px; height: 24px; }
+.dock-remove.can-remove { background: linear-gradient(#f34e66, #b5133f); border-color: white; box-shadow: 0 0 0 3px #ff8097, 0 5px 10px #0b104f66; }
 .test-button { display: inline-flex; align-items: center; justify-content: center; gap: 12px; min-width: 250px; min-height: 76px; padding: 0 34px; font-size: 30px; font-weight: 900; color: var(--off); }
 .test-button .pk-icon { width: 32px; height: 32px; }
 .test-button.is-ready { animation: bm-cta 1.6s ease-in-out infinite; }
@@ -220,6 +227,9 @@
   .dock { gap: 8px; }
   .dock-edit { gap: 6px; }
   .dock-round { width: 44px; height: 44px; }
+  .dock-round.dock-remove { min-width: 68px; font-size: 13px; border-radius: 15px; }
+  .dock-remove .pk-icon { width: 21px; height: 21px; }
+  .dock.is-simple .test-button { min-height: 50px; padding: 0 12px; gap: 4px; font-size: 18px; }
   .test-button { padding: 0 20px; font-size: 22px; gap: 8px; }
 }
 @container bm (max-width: 360px) {
@@ -256,9 +266,11 @@
   .robot-bubble-say { min-height: 48px; padding: 2px 5px 2px 12px; font-size: 15px; border-radius: 22px; border-width: 2px; }
   .robot-bubble-say::before { display: none; }
   .dock { flex-wrap: nowrap; gap: 8px; }
-  .tool-btn { min-height: 46px; width: 50px; padding: 0; }
-  .tool-btn > span { display: none; }
-  .tool-btn .pk-icon { width: 28px; height: 28px; }
+  .tool-btn { min-height: 46px; padding: 0 9px; font-size: 15px; }
+  .tool-btn .pk-icon { display: none; }
+  .tool-check { width: 22px; height: 22px; top: -9px; right: -6px; }
+  .dock-round.dock-remove { min-width: 68px; font-size: 13px; border-radius: 15px; }
+  .dock-remove .pk-icon { width: 21px; height: 21px; }
   .dock-round { width: 46px; height: 46px; }
   .dock-edit .dock-round:nth-child(3) { display: grid; }
   .test-button { min-height: 52px; min-width: 0; padding: 0 20px; font-size: 20px; }
@@ -631,12 +643,20 @@
 .save-chip:not(.is-error) span { display: none; }
 
 @container bm (max-height: 560px) and (max-width: 720px) {
-  .play-tray { gap: 5px; padding: 3px 5px; }
+  .play-tray { flex-direction: column-reverse; gap: 5px; padding: 8px 12px 5px; }
+  .robot-bubble { max-width: min(440px, 100%); }
+  .robot-bubble-mascot { margin: 0; }
   .play-tray .dock { gap: 5px; }
   .dock-tools, .dock-edit { gap: 4px; }
   .dock-round, .tool-btn { min-height: 44px; width: 44px; height: 44px; }
+  .tool-btn { width: auto; min-width: 44px; font-size: 13px; padding: 0 5px; }
   .test-button { min-height: 46px; padding: 0 12px; font-size: 17px; gap: 4px; }
   .test-button .pk-icon { width: 20px; height: 20px; }
   .robot-bubble-say { font-size: 14px; }
   .robot-bubble-mascot { height: 50px; }
+}
+@container bm (max-height: 560px) and (min-width: 721px) and (max-width: 870px) {
+  .play-tray, .dock, .dock-edit { gap: 5px; }
+  .test-button { padding: 0 12px; font-size: 17px; gap: 4px; }
+  .tool-btn { padding: 0 6px; font-size: 14px; }
 }

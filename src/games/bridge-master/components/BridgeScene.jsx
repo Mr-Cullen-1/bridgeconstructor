@@ -166,7 +166,8 @@ export default function BridgeScene({
             const positions = edge.type === "road" ? projected : joints;
             const a = positions.get(edge.fromNodeId), b = positions.get(edge.toNodeId);
             const length = Math.max(1, Math.hypot(b.x - a.x, b.y - a.y));
-            const half = edge.type === "road" ? Math.max(14, 29 * camera.k) : 14;
+            const hitRadius = state.choosingPiece ? 22 : 14;
+            const half = edge.type === "road" ? Math.max(hitRadius, 29 * camera.k) : hitRadius;
             const offset = edge.type === "road" ? -9 * camera.k : 0;
             const nx = (-(b.y - a.y) * half) / length,
               ny = ((b.x - a.x) * half) / length;
@@ -179,7 +180,8 @@ export default function BridgeScene({
                 aria-label={t.edge(edge.fromNodeId, edge.toNodeId)}
                 transform={`translate(0 ${offset})`}
                 points={`${a.x + nx},${a.y + ny} ${b.x + nx},${b.y + ny} ${b.x - nx},${b.y - ny} ${a.x - nx},${a.y - ny}`}
-                className="edge-hit"
+                className={`edge-hit ${state.choosingPiece || state.message === "budget" ? "is-choice" : ""}`}
+                aria-pressed={state.selectedEdgeId === edge.id}
                 fill="transparent"
                 onClick={() => {
                   if (!locked) dispatch({ type: "SELECT_EDGE", edgeId: edge.id });
@@ -220,8 +222,10 @@ export default function BridgeScene({
             <g
               key={node.id}
               role="button"
-              tabIndex={locked ? -1 : 0}
-              aria-disabled={locked}
+              tabIndex={locked || state.choosingPiece ? -1 : 0}
+              aria-disabled={locked || state.choosingPiece}
+              pointerEvents={state.choosingPiece ? "none" : undefined}
+              opacity={state.choosingPiece ? 0.35 : 1}
               aria-label={t.node(node.id)}
               data-tour={`node-${node.id}`}
               aria-pressed={active}

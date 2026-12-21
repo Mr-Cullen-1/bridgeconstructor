@@ -39,6 +39,22 @@ it("undo reverses add and remove, reset clears history", () => {
   expect(s.playerEdges).toHaveLength(0);
   expect(s.history).toHaveLength(0);
 });
+it("asking how to remove a piece is reversible and never edits the bridge", () => {
+  const built = connect(ready(), "a", "b");
+  const asking = act(built, "CHOOSE_PIECE");
+  expect(asking.choosingPiece).toBe(true);
+  expect(asking.playerEdges).toBe(built.playerEdges);
+  expect(asking.history).toBe(built.history);
+  for (const type of ["CHOOSE_PIECE", "CANCEL_SELECTION", "UNDO", "START_TEST"]) {
+    expect(act(asking, type).choosingPiece).toBe(false);
+  }
+  const edgeId = built.playerEdges[0].id;
+  const picked = act(asking, "SELECT_EDGE", { edgeId });
+  expect(picked.choosingPiece).toBe(false);
+  expect(picked.selectedEdgeId).toBe(edgeId);
+  expect(act(picked, "SELECT_EDGE", { edgeId }).selectedEdgeId).toBeNull();
+  expect(act(picked, "REMOVE_EDGE").playerEdges).toHaveLength(0);
+});
 it("keeps fixed edges when resetting", () => {
   const fixed = {
     ...createEdge(level, level.nodes[0], level.nodes[1], "road"),

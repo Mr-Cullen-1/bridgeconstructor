@@ -1,15 +1,14 @@
 import PackIcon from "./PackIcon.jsx";
 import { svg } from "../assets/design/index.js";
 
-// The build dock. On the first level it is as small as it can be: an undo button, and the big green
-// "go" button once the road is complete. Later levels add the Road/Support switch, delete and redo.
+// Keep the first level simple until there is a piece the child can remove.
 export default function GameToolbar({ state, dispatch, t, roadReady }) {
   const locked = state.phase !== "building";
   const simple = state.level.difficulty <= 1;
   const showTest = !simple || roadReady;
   const edits = [
     ["undo", "UNDO", !state.history.length, true],
-    ["remove", "REMOVE_EDGE", !state.selectedEdgeId, !simple],
+    ["remove", state.selectedEdgeId ? "REMOVE_EDGE" : "CHOOSE_PIECE", !state.playerEdges.length, !simple || state.playerEdges.length > 0],
     ["redo", "REDO", !state.future.length, !simple],
   ].filter(([, , , shown]) => shown);
   return (
@@ -39,13 +38,15 @@ export default function GameToolbar({ state, dispatch, t, roadReady }) {
           <button
             key={key}
             type="button"
-            className="dock-round"
-            title={t[key]}
-            aria-label={t[key]}
+            className={key === "remove" ? `dock-round dock-remove ${state.selectedEdgeId ? "can-remove" : ""}` : "dock-round"}
+            data-tour={key}
+            title={type === "CHOOSE_PIECE" ? t.guide.choosePiece : t[key]}
+            aria-label={type === "CHOOSE_PIECE" ? t.removeLabel : t[key]}
             disabled={locked || disabled}
             onClick={() => dispatch({ type })}
           >
             <PackIcon name={key === "remove" ? "trash" : key} />
+            {key === "remove" && <span>{t.removeLabel}</span>}
           </button>
         ))}
       </div>

@@ -110,6 +110,7 @@ function Game({
     derived,
   } = useBridgeGame({ level: levels[0], classLevel });
   const dispatch = (action) => {
+    if (action.type === "CHOOSE_PIECE") setHelpClosed(null);
     play(action.type === "UNDO" || action.type === "REMOVE_EDGE" || action.type === "RESET_BRIDGE" ? "undo" : action.type === "SELECT_NODE" || action.type === "SELECT_EDGE" ? "select" : "click");
     rawDispatch(action);
   };
@@ -268,8 +269,10 @@ function Game({
   );
   const helpOpen = helpClosed !== state.level.id;
   const building = state.phase === "building" && !overlayOpen;
-  // The hand and the glowing dot appear on the guided levels, and after a failed test on any level.
-  const showCue = building && (lessonOn || (config.onboarding !== false && Boolean(state.lastFailure)));
+  // Point out tools on every level without giving away the later levels' solutions.
+  const toolHint = ["road-tool", "support-tool", "edge"].includes(guide.kind);
+  const showCue = building && !state.choosingPiece && !state.message &&
+    (lessonOn || (config.onboarding !== false && (toolHint || Boolean(state.lastFailure))));
   const pointing = showCue && helpOpen;
   // A new "lesson finished" notice for the host once the guided level is won.
   const reported = useRef(new Set());
@@ -295,13 +298,13 @@ function Game({
             ? "think"
             : "point";
   const skins = useMemo(() => skinVars(), []);
-  const hint = state.message
-    ? [t.messages[state.message], state.message === "budget" && levelHint].filter(Boolean).join(" ")
-    : state.phase === "testing"
-      ? t.testing
-      : guide.say[0] === "roadFirst" && levelHint && !lesson
-        ? levelHint
-        : guideText();
+  const hint = () => {
+    if (state.message) return t.messages[state.message];
+    if (state.choosingPiece) return t.guide.choosePiece;
+    if (state.phase === "testing") return t.testing;
+    if (guide.say[0] === "roadFirst" && levelHint && !lesson) return levelHint;
+    return guideText();
+  };
   return (
     <main
       ref={appRoot}
@@ -389,13 +392,16 @@ function Game({
                 pose={pose}
                 warning={Boolean(state.message)}
                 open={helpOpen || Boolean(state.message)}
-                onClose={() => setHelpClosed(state.level.id)}
+                onClose={() => {
+                  if (state.choosingPiece) rawDispatch({ type: "CANCEL_SELECTION" });
+                  else setHelpClosed(state.level.id);
+                }}
                 onOpen={() => setHelpClosed(null)}
                 closeLabel={t.guide.helpClose}
                 openLabel={t.guide.helpOpen}
                 role="status"
               >
-                {hint}
+                {hint()}
               </RobotBubble>
               <GameToolbar state={state} dispatch={dispatch} t={t} roadReady={roadReady} />
             </>

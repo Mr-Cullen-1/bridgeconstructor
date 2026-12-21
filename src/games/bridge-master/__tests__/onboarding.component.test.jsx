@@ -74,7 +74,7 @@ it("level two: one hint per support, ending with the test", () => {
   says("Avval yo‘lni ulang!");
   link("A", "B");
   link("B", "E");
-  says("Ko‘k tugmani bosing!");
+  says("«Tayanch» tugmasini bosing!");
   tool("Tayanch");
   says("F va A ni ulang!");
   node("F");
@@ -140,7 +140,7 @@ async function retryFlow() {
   expect(screen.getByRole("dialog")).toHaveTextContent("Bu yerga tayanch qo‘shing.");
   fireEvent.click(again);
   expect(screen.getByRole("button", { name: "Nuqta B" })).toBeInTheDocument();
-  await waitFor(() => expect(bubble()).toHaveTextContent("Ko‘k tugmani bosing!"), slow);
+  await waitFor(() => expect(bubble()).toHaveTextContent("«Tayanch» tugmasini bosing!"), slow);
   expect(document.querySelectorAll(".edge-hit").length).toBeGreaterThanOrEqual(2);
 }
 
