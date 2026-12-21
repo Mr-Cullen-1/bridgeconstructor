@@ -38,36 +38,21 @@ export const en = {
   levelHints: {
     "bridge-04": "Not many planks! You don’t need to connect every dot.",
     "bridge-05": "The road goes up. Supports will hold it.",
-    "bridge-06":
-      "Connect the inner points of the sloping road to the upper support as well.",
-    "bridge-07":
-      "Point F is below the road. Triangles built from below strengthen the bridge too.",
-    "bridge-08":
-      "Make triangles along the rising and falling parts of the road.",
-    "bridge-09":
-      "Don't forget to connect the lowest road point to the upper support.",
-    "bridge-10":
-      "F helps the left half, G helps the right half. The middle point can link both supports.",
-    "bridge-11":
-      "Supports don't have to be at the same height. Strengthen every part of the road.",
-    "bridge-12":
-      "Roads A–B and D–E are already built. They don't cost your material; build the middle and the supports.",
-    "bridge-13":
-      "Use the two lower supports to join the left and right halves of the bridge.",
-    "bridge-14":
-      "Long segments are limited. Use neighbouring road points and nearby supports.",
-    "bridge-15":
-      "The outer supports hold the banks, and the middle one unites the central road.",
-    "bridge-16":
-      "The central node G is low. Strengthen the middle of the pass from below and both ends from above.",
-    "bridge-17":
-      "Supports A–F and E–H are already built. Connect the remaining road points to that system.",
-    "bridge-18":
-      "Put every road segment into a triangle. There is little material for extra supports.",
-    "bridge-19":
-      "You don't need every node. Skip B and D and try a shorter support system through H.",
-    "bridge-20":
-      "Bring together what you've learned: three supports, a complete road and an exact plan with no extra segments.",
+    "bridge-06": "Join the dots going downhill.",
+    "bridge-07": "Build the road. F is below it.",
+    "bridge-08": "Build the road up, then down.",
+    "bridge-09": "Build the road down, then up.",
+    "bridge-10": "Build the road. F and G will hold it up.",
+    "bridge-11": "Join the dots up the hill in order.",
+    "bridge-12": "Both ends are ready. Join them in the middle.",
+    "bridge-13": "Build the road. The supports go below it.",
+    "bridge-14": "Join dots close to each other.",
+    "bridge-15": "Build the road. Look for three dots above.",
+    "bridge-16": "Build the road over the hill.",
+    "bridge-17": "Two supports are ready. Build the road.",
+    "bridge-18": "Build the road. Save your planks.",
+    "bridge-19": "Few planks left! Try skipping some dots.",
+    "bridge-20": "Last bridge! Start with the road.",
   },
   testing: "The car is going!",
   ready: "Ready?",
@@ -90,7 +75,7 @@ export const en = {
     sameNode: "Tap a different dot.",
     invalidType: "That can’t be done.",
     duplicate: "These dots are already connected.",
-    roadOnly: "The road only goes between the low dots.",
+    roadOnly: "Join the dots along the road line.",
     zeroLength: "That can’t be done.",
     tooLong: "That is too far. Please choose a closer dot.",
     budget: "No more planks! Tap a piece you don’t need.",

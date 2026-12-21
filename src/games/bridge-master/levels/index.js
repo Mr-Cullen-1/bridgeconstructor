@@ -1,4 +1,3 @@
-import { PACK_SIZE } from "./pack.js";
 import first from "./bridge-01.json";
 import second from "./bridge-02.json";
 import third from "./bridge-03.json";
@@ -22,5 +21,3 @@ import level20 from "./bridge-20.json";
 export const levels = [first, second, third, fourth, fifth,
   level6, level7, level8, level9, level10, level11, level12, level13, level14, level15, level16, level17, level18, level19, level20
 ];
-// The level pack the game ships (grades 1-2). `levels` keeps every bridge for tests and later packs.
-export const kidsLevels = levels.slice(0, PACK_SIZE);

@@ -44,7 +44,8 @@ function findPath(edges, start, finish, nodes = []) {
 	}
 	return null;
 }
-var kidsLevels = [
+// src/games/bridge-master/levels/index.js
+var levels = [
 	{
 		id: "bridge-01",
 		title: "Birinchi ko‘prik",
@@ -941,7 +942,7 @@ var kidsLevels = [
 	},
 	{
 		id: "bridge-12",
-		title: "Qurilishni davom ettir",
+		title: "Qurilishni davom ettiring",
 		subtitle: "Tayyor yo‘l qismlarini bir-biriga bog‘lang",
 		difficulty: 12,
 		budget: 180,
@@ -1046,7 +1047,7 @@ var kidsLevels = [
 	{
 		id: "bridge-13",
 		title: "Pastdan ko‘mak",
-		subtitle: "Ikki pastki tugun bilan yo‘lni mustahkamlang",
+		subtitle: "Pastdagi ikki nuqtadan tayanch quring",
 		difficulty: 13,
 		budget: 205,
 		parBudget: 185,
@@ -1222,7 +1223,7 @@ var kidsLevels = [
 	{
 		id: "bridge-15",
 		title: "Uch tayanch",
-		subtitle: "Uchta tayanch tuguni orasida vazifani taqsimlang",
+		subtitle: "Tepadagi uchta nuqtadan tayanch quring",
 		difficulty: 15,
 		budget: 220,
 		parBudget: 200,
@@ -1614,7 +1615,7 @@ var kidsLevels = [
 	{
 		id: "bridge-19",
 		title: "Tejamkor yo‘l",
-		subtitle: "Keraksiz tugunlarni tashlab, materialni tejang",
+		subtitle: "Kamroq taxta ishlating",
 		difficulty: 19,
 		budget: 160,
 		parBudget: 150,
@@ -1708,7 +1709,7 @@ var kidsLevels = [
 	{
 		id: "bridge-20",
 		title: "Usta muhandis",
-		subtitle: "So‘nggi ko‘prik: aniq reja, mustahkam natija",
+		subtitle: "Oxirgi ko‘prikni mustahkam quring",
 		difficulty: 20,
 		budget: 205,
 		parBudget: 200,
@@ -1799,7 +1800,7 @@ var kidsLevels = [
 			"height": 20
 		}
 	}
-].slice(0, 5);
+];
 // src/games/bridge-master/engine/budget.js
 var calculateEdgeLength = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 var calculateEdgeCost = (level, edge) => Math.ceil(edge.length * level.costPerUnit);
@@ -3377,21 +3378,21 @@ var uz = {
 	levelHints: {
 		"bridge-04": "Taxta kam! Hamma nuqtani ulash shart emas.",
 		"bridge-05": "Yo‘l yuqoriga ketadi. Tayanchlar uni ushlab turadi.",
-		"bridge-06": "Qiyalikdagi yo‘lning ichki nuqtalarini ham yuqori tayanchga ulang.",
-		"bridge-07": "F nuqtasi yo‘lning pastida. Pastdan qurilgan uchburchaklar ham ko‘prikni mustahkamlaydi.",
-		"bridge-08": "Yo‘lning ko‘tarilish va tushish qismlarida uchburchaklar hosil qiling.",
-		"bridge-09": "Eng past yo‘l nuqtasini ham yuqori tayanch bilan bog‘lashni unutmang.",
-		"bridge-10": "F chap yarimga, G o‘ng yarimga yordam beradi. O‘rtadagi nuqta ikkala tayanchni bog‘lay oladi.",
-		"bridge-11": "Tayanchlar bir xil balandlikda bo‘lishi shart emas. Yo‘lning har bir qismini mustahkamlang.",
-		"bridge-12": "A–B va D–E yo‘llari tayyor. Ular materialingizdan olinmaydi; o‘rtani va tayanchlarni quring.",
-		"bridge-13": "Ikki pastki tayanch bilan ko‘prikning chap va o‘ng yarmini bog‘lang.",
-		"bridge-14": "Uzun kesmalar cheklangan. Qo‘shni yo‘l nuqtalari va yaqin tayanchlardan foydalaning.",
-		"bridge-15": "Chetdagi tayanchlar qirg‘oqlarni, o‘rtadagi tayanch esa markaziy yo‘lni birlashtiradi.",
-		"bridge-16": "Markaziy G tuguni pastda. Dovon o‘rtasini pastdan, ikki chetini yuqoridan mustahkamlang.",
-		"bridge-17": "A–F va E–H tayanchlari oldindan qurilgan. Qolgan yo‘l nuqtalarini shu tizimga ulang.",
-		"bridge-18": "Har bir yo‘l kesmasini uchburchakka kiriting. Ortiqcha tayanchga material kam.",
-		"bridge-19": "Barcha tugunlarni ishlatish shart emas. B va D ni tashlab, H orqali qisqaroq tayanch tizimini sinang.",
-		"bridge-20": "O‘rganganlaringizni birlashtiring: uch tayanch, to‘liq yo‘l va ortiqcha kesmalarsiz aniq reja."
+		"bridge-06": "Yo‘l pastga tushadi. Nuqtalarni ketma-ket ulang.",
+		"bridge-07": "Avval yo‘lni quring. F nuqtasi pastda.",
+		"bridge-08": "Yo‘lni avval tepaga, keyin pastga quring.",
+		"bridge-09": "Yo‘lni avval pastga, keyin tepaga quring.",
+		"bridge-10": "Yo‘lni quring. F va G unga tayanch bo‘ladi.",
+		"bridge-11": "Qiyalikdagi nuqtalarni ketma-ket ulang.",
+		"bridge-12": "Ikki cheti tayyor. Yo‘lning o‘rtasini ulang.",
+		"bridge-13": "Yo‘lni quring. Tayanchlar pastda bo‘ladi.",
+		"bridge-14": "Bir-biriga yaqin nuqtalarni ulang.",
+		"bridge-15": "Yo‘lni quring. Tepada uchta nuqta bor.",
+		"bridge-16": "Yo‘lni tepalikdan oshirib quring.",
+		"bridge-17": "Ikki tayanch tayyor. Endi yo‘lni quring.",
+		"bridge-18": "Yo‘lni quring. Taxtalarni tejang.",
+		"bridge-19": "Taxta kam. Ayrim nuqtalarni tashlab o‘ting.",
+		"bridge-20": "Oxirgi ko‘prik! Avval yo‘lni ulang."
 	},
 	testing: "Mashina ketdi!",
 	ready: "Tayyormisiz?",
@@ -3414,7 +3415,7 @@ var uz = {
 		sameNode: "Boshqa nuqtani bosing.",
 		invalidType: "Bunday bo‘lmaydi.",
 		duplicate: "Bu nuqtalar allaqachon ulangan.",
-		roadOnly: "Yo‘l faqat pastdagi nuqtalar orasida bo‘ladi.",
+		roadOnly: "Yo‘l uchun chiziqdagi nuqtalarni ulang.",
 		zeroLength: "Bunday bo‘lmaydi.",
 		tooLong: "Juda uzoq. Yaqinroq nuqtani tanlang.",
 		budget: "Taxta tugadi! Ortiqcha bo‘lakni bosing.",
@@ -3518,21 +3519,21 @@ var ru = {
 	levelHints: {
 		"bridge-04": "Досок мало! Соединять все точки не нужно.",
 		"bridge-05": "Дорога идёт вверх. Опоры будут её держать.",
-		"bridge-06": "Внутренние точки наклонной дороги тоже соедините с верхней опорой.",
-		"bridge-07": "Точка F ниже дороги. Треугольники, построенные снизу, тоже укрепляют мост.",
-		"bridge-08": "На подъёме и спуске дороги стройте треугольники.",
-		"bridge-09": "Не забудьте соединить с верхней опорой и самую низкую точку дороги.",
-		"bridge-10": "F помогает левой половине, G — правой. Средняя точка может связать обе опоры.",
-		"bridge-11": "Опоры не обязаны быть на одной высоте. Укрепите каждый участок дороги.",
-		"bridge-12": "Дороги A–B и D–E уже готовы. Они не расходуют ваш материал; постройте середину и опоры.",
-		"bridge-13": "Две нижние опоры соединят левую и правую половины моста.",
-		"bridge-14": "Длинные отрезки ограничены. Используйте соседние точки дороги и ближайшие опоры.",
-		"bridge-15": "Крайние опоры держат берега, а средняя объединяет центральную дорогу.",
-		"bridge-16": "Центральный узел G расположен низко. Укрепите середину перевала снизу, а края — сверху.",
-		"bridge-17": "Опоры A–F и E–H уже построены. Подключите к этой системе остальные точки дороги.",
-		"bridge-18": "Включите каждый отрезок дороги в треугольник. На лишние опоры материала мало.",
-		"bridge-19": "Использовать все узлы не обязательно. Пропустите B и D и попробуйте короткую систему опор через H.",
-		"bridge-20": "Соберите всё, чему научились: три опоры, цельная дорога и точный план без лишних отрезков."
+		"bridge-06": "Соедините точки на спуске.",
+		"bridge-07": "Постройте дорогу. Точка F внизу.",
+		"bridge-08": "Ведите дорогу вверх, а потом вниз.",
+		"bridge-09": "Ведите дорогу вниз, а потом вверх.",
+		"bridge-10": "Постройте дорогу. F и G будут её держать.",
+		"bridge-11": "Соедините точки на склоне по порядку.",
+		"bridge-12": "Края готовы. Соедините их дорогой.",
+		"bridge-13": "Постройте дорогу. Опоры будут внизу.",
+		"bridge-14": "Соедините соседние точки.",
+		"bridge-15": "Постройте дорогу. Сверху три точки.",
+		"bridge-16": "Проведите дорогу через горку.",
+		"bridge-17": "Две опоры готовы. Постройте дорогу.",
+		"bridge-18": "Постройте дорогу. Берегите доски.",
+		"bridge-19": "Досок мало. Пропустите несколько точек.",
+		"bridge-20": "Последний мост! Начните с дороги."
 	},
 	testing: "Машина поехала!",
 	ready: "Готовы?",
@@ -3555,7 +3556,7 @@ var ru = {
 		sameNode: "Нажмите другую точку.",
 		invalidType: "Так нельзя.",
 		duplicate: "Эти точки уже соединены.",
-		roadOnly: "Дорога строится только между нижними точками.",
+		roadOnly: "Соедините точки на линии дороги.",
 		zeroLength: "Так нельзя.",
 		tooLong: "Слишком далеко. Выберите точку поближе.",
 		budget: "Доски кончились! Нажмите на лишнюю деталь.",
@@ -3740,21 +3741,21 @@ var en = {
 	levelHints: {
 		"bridge-04": "Not many planks! You don’t need to connect every dot.",
 		"bridge-05": "The road goes up. Supports will hold it.",
-		"bridge-06": "Connect the inner points of the sloping road to the upper support as well.",
-		"bridge-07": "Point F is below the road. Triangles built from below strengthen the bridge too.",
-		"bridge-08": "Make triangles along the rising and falling parts of the road.",
-		"bridge-09": "Don't forget to connect the lowest road point to the upper support.",
-		"bridge-10": "F helps the left half, G helps the right half. The middle point can link both supports.",
-		"bridge-11": "Supports don't have to be at the same height. Strengthen every part of the road.",
-		"bridge-12": "Roads A–B and D–E are already built. They don't cost your material; build the middle and the supports.",
-		"bridge-13": "Use the two lower supports to join the left and right halves of the bridge.",
-		"bridge-14": "Long segments are limited. Use neighbouring road points and nearby supports.",
-		"bridge-15": "The outer supports hold the banks, and the middle one unites the central road.",
-		"bridge-16": "The central node G is low. Strengthen the middle of the pass from below and both ends from above.",
-		"bridge-17": "Supports A–F and E–H are already built. Connect the remaining road points to that system.",
-		"bridge-18": "Put every road segment into a triangle. There is little material for extra supports.",
-		"bridge-19": "You don't need every node. Skip B and D and try a shorter support system through H.",
-		"bridge-20": "Bring together what you've learned: three supports, a complete road and an exact plan with no extra segments."
+		"bridge-06": "Join the dots going downhill.",
+		"bridge-07": "Build the road. F is below it.",
+		"bridge-08": "Build the road up, then down.",
+		"bridge-09": "Build the road down, then up.",
+		"bridge-10": "Build the road. F and G will hold it up.",
+		"bridge-11": "Join the dots up the hill in order.",
+		"bridge-12": "Both ends are ready. Join them in the middle.",
+		"bridge-13": "Build the road. The supports go below it.",
+		"bridge-14": "Join dots close to each other.",
+		"bridge-15": "Build the road. Look for three dots above.",
+		"bridge-16": "Build the road over the hill.",
+		"bridge-17": "Two supports are ready. Build the road.",
+		"bridge-18": "Build the road. Save your planks.",
+		"bridge-19": "Few planks left! Try skipping some dots.",
+		"bridge-20": "Last bridge! Start with the road."
 	},
 	testing: "The car is going!",
 	ready: "Ready?",
@@ -3777,7 +3778,7 @@ var en = {
 		sameNode: "Tap a different dot.",
 		invalidType: "That can’t be done.",
 		duplicate: "These dots are already connected.",
-		roadOnly: "The road only goes between the low dots.",
+		roadOnly: "Join the dots along the road line.",
 		zeroLength: "That can’t be done.",
 		tooLong: "That is too far. Please choose a closer dot.",
 		budget: "No more planks! Tap a piece you don’t need.",
@@ -5690,7 +5691,7 @@ var confetti = Array.from({ length: 24 }, (_, i) => ({
 	spin: (i % 2 ? 1 : -1) * (240 + i * 23),
 	size: 6 + i % 5
 }));
-function ResultModal({ result, t, onRetry, onReplay, onNext, onSelect, isLast, reasonCode, saveLine }) {
+function ResultModal({ result, t, onRetry, onReplay, onNext, onSelect, isLast, allCompleted, reasonCode, saveLine }) {
 	const success = result.status === "completed";
 	return /* @__PURE__ */ React.createElement(Modal, {
 		title: success ? t.success : t.failed,
@@ -5725,7 +5726,7 @@ function ResultModal({ result, t, onRetry, onReplay, onNext, onSelect, isLast, r
 		size: 40,
 		className: n <= result.stars ? "earned" : "empty",
 		style: { "--i": n }
-	}))), /* @__PURE__ */ React.createElement("p", { className: "result-say" }, success ? t.successBody : t.failureReasons?.[reasonCode] ?? t.failedBody), success && isLast && /* @__PURE__ */ React.createElement("p", { className: "result-say result-done" }, t.allDone), saveLine, /* @__PURE__ */ React.createElement("div", { className: "modal-actions" }, success ? /* @__PURE__ */ React.createElement(React.Fragment, null, /* @__PURE__ */ React.createElement("button", {
+	}))), /* @__PURE__ */ React.createElement("p", { className: "result-say" }, success ? t.successBody : t.failureReasons?.[reasonCode] ?? t.failedBody), success && allCompleted && /* @__PURE__ */ React.createElement("p", { className: "result-say result-done" }, t.allDone), saveLine, /* @__PURE__ */ React.createElement("div", { className: "modal-actions" }, success ? /* @__PURE__ */ React.createElement(React.Fragment, null, /* @__PURE__ */ React.createElement("button", {
 		className: "primary",
 		onClick: isLast ? onSelect : onNext
 	}, isLast ? t.levels : t.next, /* @__PURE__ */ React.createElement(PackIcon, { name: "arrow-right" })), /* @__PURE__ */ React.createElement("button", {
@@ -6086,8 +6087,8 @@ function starsFromProgress(progress, scoreVersion = 1) {
 	return stars;
 }
 function BridgeMaster({ classLevel = 2, lang = "uz", config = defaultConfig, progress, saveState, onFinished, onExit, onAttemptStart, onAttemptEnd, onRetrySave }) {
-	const levels = config.levels ?? kidsLevels;
-	if (!Array.isArray(levels) || !levels.length || levels.some((l) => !validateLevel(l).valid)) return /* @__PURE__ */ React.createElement("div", {
+	const levels$1 = config.levels ?? levels;
+	if (!Array.isArray(levels$1) || !levels$1.length || levels$1.some((l) => !validateLevel(l).valid)) return /* @__PURE__ */ React.createElement("div", {
 		role: "alert",
 		className: "modal"
 	}, getDictionary(lang, config.translations).configError);
@@ -6095,7 +6096,7 @@ function BridgeMaster({ classLevel = 2, lang = "uz", config = defaultConfig, pro
 		classLevel: Number.isInteger(classLevel) && classLevel >= 1 && classLevel <= 11 ? classLevel : 2,
 		lang: normalizeLang(lang),
 		config,
-		levels,
+		levels: levels$1,
 		progress,
 		saveState,
 		onFinished,
@@ -6445,7 +6446,9 @@ function Game$1({ classLevel, lang, config, levels, progress, saveState, onFinis
 		onReplay: () => loadLevel(state.level),
 		onNext: () => loadLevel(levels[levelIndex + 1]),
 		onSelect: selectLevels,
-		isLast: levelIndex === levels.length - 1
+		isLast: levelIndex === levels.length - 1,
+		allCompleted: levels.every((level) => level.id === state.level.id || scores[level.id] > 0),
+		allCompleted: levels.every((level) => level.id === state.level.id || scores[level.id] > 0)
 	}), showLevels && !exited && /* @__PURE__ */ React.createElement(LevelSelect, {
 		levels,
 		t,
@@ -6509,7 +6512,7 @@ export { Game as default };
 export const gameCenterManifest = {
   "contractVersion": 1,
   "gameId": "bridge-master",
-  "version": "2.1.0",
+  "version": "2.2.0",
   "kind": "level",
   "title": {
     "uz": "Ko‘prik quramiz!",
@@ -6537,7 +6540,22 @@ export const gameCenterManifest = {
     "bridge-02",
     "bridge-03",
     "bridge-04",
-    "bridge-05"
+    "bridge-05",
+    "bridge-06",
+    "bridge-07",
+    "bridge-08",
+    "bridge-09",
+    "bridge-10",
+    "bridge-11",
+    "bridge-12",
+    "bridge-13",
+    "bridge-14",
+    "bridge-15",
+    "bridge-16",
+    "bridge-17",
+    "bridge-18",
+    "bridge-19",
+    "bridge-20"
   ],
   "requiredCapabilities": [],
   "dependencies": [],

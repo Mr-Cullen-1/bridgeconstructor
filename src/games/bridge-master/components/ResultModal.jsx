@@ -21,6 +21,7 @@ export default function ResultModal({
   onNext,
   onSelect,
   isLast,
+  allCompleted,
   reasonCode,
   saveLine,
 }) {
@@ -51,7 +52,7 @@ export default function ResultModal({
           ? t.successBody
           : (t.failureReasons?.[reasonCode] ?? t.failedBody)}
       </p>
-      {success && isLast && <p className="result-say result-done">{t.allDone}</p>}
+      {success && allCompleted && <p className="result-say result-done">{t.allDone}</p>}
       {saveLine}
       <div className="modal-actions">
         {success ? (

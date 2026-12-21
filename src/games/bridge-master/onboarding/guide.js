@@ -13,7 +13,7 @@
 //
 // Levels 1-3 teach with a *plan*: the road pairs and, from level 2, the support pairs the lesson walks
 // through. The plan only decides what to point at. Whether the bridge is ready comes from the engine
-// (`getSimulationOutcome`), so any other valid construction is recognised too. Levels 4 and 5 have no
+// (`getSimulationOutcome`), so any other valid construction is recognised too. Levels 4–20 have no
 // plan: the robot only says what kind of piece is missing and never lists the answer.
 import { getEdgeKey, findPath } from "../engine/graph.js";
 import { getSimulationOutcome } from "../engine/simulation.js";
@@ -84,7 +84,7 @@ export function getGuide({ level, edges, selectedNodeId = null, selectedEdgeId =
         return { ...pressPair(pair, selectedNodeId, "road", say), kind: "road" };
       }
     }
-    // No plan (levels 4 and 5, or a custom level): say what is needed, never which pieces.
+    // No plan (levels 4–20, or a custom level): say what is needed, never which pieces.
     if (selectedNodeId) return { ...none, kind: "road-more", say: ["chooseNext"], cueNodeId: null };
     if (afterFailure) {
       const reached = level.roadNodeIds.filter((id) =>

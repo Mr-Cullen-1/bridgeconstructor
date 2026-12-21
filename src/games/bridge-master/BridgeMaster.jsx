@@ -1,6 +1,6 @@
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { getEdgeKey } from "./engine/graph.js";
-import { kidsLevels as defaultLevels } from "./levels/index.js";
+import { levels as defaultLevels } from "./levels/index.js";
 import { validateLevel } from "./engine/levelValidation.js";
 import { useBridgeGame } from "./hooks/useBridgeGame.js";
 import { useGameInput } from "./hooks/useGameInput.js";
@@ -469,6 +469,8 @@ function Game({
             onNext={() => loadLevel(levels[levelIndex + 1])}
             onSelect={selectLevels}
             isLast={levelIndex === levels.length - 1}
+            allCompleted={levels.every((level) => level.id === state.level.id || scores[level.id] > 0)}
+            allCompleted={levels.every((level) => level.id === state.level.id || scores[level.id] > 0)}
           />
         )}
       {showLevels && !exited && (

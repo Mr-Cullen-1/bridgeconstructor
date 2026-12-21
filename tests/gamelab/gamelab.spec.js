@@ -245,12 +245,33 @@ test.describe("exported delivery/gamelab/Game.jsx", () => {
     const errors = await open(page, "?artifact=1");
     const manifest = await page.evaluate(() => window.__host.manifest);
     expect(manifest).toMatchObject({ contractVersion: 1, gameId: "bridge-master", kind: "level" });
-    expect(manifest.levelIds).toEqual(["bridge-01", "bridge-02", "bridge-03", "bridge-04", "bridge-05"]);
+    expect(manifest.levelIds).toEqual(Array.from({ length: 20 }, (_, i) => `bridge-${String(i + 1).padStart(2, "0")}`));
     await connect(page, solutions[0]);
     await testButton(page).click();
     await expect(page.getByRole("dialog", { name: "Barakalla!" })).toBeVisible();
     expect(await calls(page, "start")).toHaveLength(1);
     expect((await calls(page, "end"))[0].result.outcome).toBe("success");
+    expect(errors).toEqual([]);
+  });
+
+  test("the exported game reaches the last page and reports the final bridge", async ({ page }) => {
+    const errors = await open(page, "?artifact=1");
+    await openLevels(page);
+    const nextPage = page.getByRole("button", { name: "Keyingi sahifa" });
+    for (let n = 0; n < 3; n++) await nextPage.click();
+    await expect(nextPage).toBeDisabled();
+    await expect(page.locator(".level-pagination")).toContainText("16–20 / 20");
+    await page.getByRole("button", { name: "20-bosqich: Usta muhandis" }).click();
+    await connect(page, solutions[19]);
+    await testButton(page).click();
+    await expect(page.getByRole("dialog", { name: "Barakalla!" })).toBeVisible();
+    await expect(page.locator(".result-done")).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Keyingisi" })).toHaveCount(0);
+    const [start] = await calls(page, "start");
+    expect(start.payload.levelId).toBe("bridge-20");
+    await expect.poll(async () => (await calls(page, "end"))[0]?.result).toMatchObject({
+      attemptId: start.payload.attemptId, outcome: "success", metrics: { stars: 3 },
+    });
     expect(errors).toEqual([]);
   });
 

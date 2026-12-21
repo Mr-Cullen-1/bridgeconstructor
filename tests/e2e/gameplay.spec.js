@@ -6,14 +6,14 @@ const failure = (page) => page.getByRole("dialog", { name: "Hechqisi yo‘q!" })
 const tryAgain = (page) => page.getByRole("button", { name: "Yana urinish" });
 const star3 = (page) => page.getByLabel("3 yulduz", { exact: true });
 
-test("the five levels of the pack can be completed, replayed and selected", async ({ page }) => {
-  test.setTimeout(180000);
+test("all levels can be completed, replayed and selected", async ({ page }) => {
+  test.setTimeout(480000);
   const errors = [];
   page.on("pageerror", (e) => errors.push(e.message));
   await start(page);
-  for (let i = 0; i < 5; i++) {
+  for (let i = 0; i < solutions.length; i++) {
     await connect(page, solutions[i]);
-    if (i > 0) {
+    if (i > 0 && i < 5) {
       // The mast stands on the far edge of the planks, clear of the tyres.
       const mast = await page.locator(".sc-mast img").boundingBox();
       const socket = await page.locator(`[data-tour="node-${i === 1 ? "b" : "c"}"] .node-core`).boundingBox();
@@ -24,15 +24,20 @@ test("the five levels of the pack can be completed, replayed and selected", asyn
     }
     await win(page);
     await expect(star3(page)).toBeVisible();
-    if (i < 4) await page.getByRole("button", { name: "Keyingisi" }).click();
+    if (i + 1 < solutions.length) await page.getByRole("button", { name: "Keyingisi" }).click();
   }
   // Last level: no "Next"; the way on is the level list.
+  await expect(page.locator(".result-done")).toContainText("hamma bosqichlarni tugatdingiz");
   await expect(page.getByRole("button", { name: "Keyingisi" })).toHaveCount(0);
   await page.getByRole("button", { name: "Qaytadan" }).click();
-  await choose(page, 1, TITLES[0]);
+  await openLevels(page);
+  await expect(page.locator(".level-pagination")).toContainText("16–20 / 20");
+  for (let i = 0; i < 3; i++) await page.getByRole("button", { name: "Oldingi sahifa" }).click();
+  await page.getByRole("button", { name: "1-bosqich: Birinchi ko‘prik" }).click();
+  await page.getByRole("button", { name: "Boshlash" }).click();
   await openLevels(page);
   await expect(page.locator(".level-choice")).toHaveCount(5);
-  await expect(page.locator(".level-pagination")).toHaveCount(0);
+  await expect(page.locator(".level-pagination")).toContainText("1–5 / 20");
   await expect(page.getByRole("button", { name: "1-bosqich: Birinchi ko‘prik" }).getByLabel("3 yulduz", { exact: true })).toBeVisible();
   expect(errors).toEqual([]);
 });

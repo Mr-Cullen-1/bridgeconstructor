@@ -5,7 +5,7 @@ import { normalizeLang } from "../games/bridge-master/i18n/index.js";
 
 // GameLab contract v1 entry (props from §5). The game itself is `BridgeMaster`; this file only maps
 // host props onto it. The manifest is appended by `npm run export:gamelab`.
-// `content` (optional Game.json, contract §2/§4) is accepted but not used: the five levels are built in.
+// The full JSON level catalog is embedded, so the host needs only Game.jsx.
 export default function Game({
   context,
   lang,

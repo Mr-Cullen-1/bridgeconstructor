@@ -7,13 +7,13 @@ for (const viewport of [
   { width: 320, height: 568 },
   { width: 800, height: 360 },
 ]) {
-  test(`level list shows the five levels on one page at ${viewport.width}x${viewport.height}`, async ({ page }) => {
+  test(`level list shows four pages of five at ${viewport.width}x${viewport.height}`, async ({ page }) => {
     await page.setViewportSize(viewport);
     await start(page);
     await openLevels(page);
     const dialog = page.getByRole("dialog", { name: "Bosqichni tanlang" });
     await expect(dialog.locator(".level-choice")).toHaveCount(5);
-    await expect(dialog.locator(".level-pagination")).toHaveCount(0);
+    await expect(dialog.locator(".level-pagination")).toContainText("1–5 / 20");
     await expect(page.getByRole("button", { name: "1-bosqich: Birinchi ko‘prik" })).toContainText("Shu yerda");
     await page.waitForTimeout(450);
     const box = await dialog.boundingBox();
@@ -28,6 +28,13 @@ for (const viewport of [
     await expect(page.locator(".kid-pill")).toHaveText("5-bosqich");
     await openLevels(page);
     await expect(page.getByRole("button", { name: "5-bosqich: Baland qirg‘oq" })).toContainText("Shu yerda");
+    for (let i = 1; i <= 3; i++) {
+      await page.getByRole("button", { name: "Keyingi sahifa" }).click();
+      await expect(dialog.locator(".level-choice")).toHaveCount(5);
+      await expect(dialog.locator(".level-pagination")).toContainText(`${5 * i + 1}–${5 * i + 5} / 20`);
+    }
+    await page.getByRole("button", { name: "20-bosqich: Usta muhandis" }).click();
+    await expect(page.locator(".kid-pill")).toHaveText("20-bosqich");
   });
 
   test(`dialogs stay usable through failure, pause and success at ${viewport.width}x${viewport.height}`, async ({ page }) => {

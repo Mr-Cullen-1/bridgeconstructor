@@ -1,14 +1,14 @@
 import { describe, expect, it } from "vitest";
 import { createManifest } from "../manifest.js";
 import { validateManifest } from "../validateManifest.js";
-import { kidsLevels as levels } from "../../games/bridge-master/levels/index.js";
+import { levels } from "../../games/bridge-master/levels/index.js";
 
 const manifest = () => createManifest(levels.map((l) => l.id));
 
 describe("GameLab manifest", () => {
   it("satisfies contract section 4 for the grades 1-2 pack", () => {
     expect(validateManifest(manifest())).toEqual([]);
-    expect(manifest().levelIds).toHaveLength(5);
+    expect(manifest().levelIds).toEqual(Array.from({ length: 20 }, (_, i) => `bridge-${String(i + 1).padStart(2, "0")}`));
   });
   it("is plain literal data (JSON round trip keeps it identical)", () => {
     expect(JSON.parse(JSON.stringify(manifest()))).toEqual(manifest());

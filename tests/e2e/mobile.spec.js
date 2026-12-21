@@ -3,14 +3,14 @@ import { solutions } from "../../src/games/bridge-master/__tests__/fixtures/solu
 import { connect, start, win } from "./helpers.js";
 
 for (const viewport of [{ width: 360, height: 800 }, { width: 800, height: 360 }]) {
-  test(`all five levels complete by touch at ${viewport.width}x${viewport.height}`, async ({ page }) => {
-    test.setTimeout(240000);
+  test(`all levels complete by touch at ${viewport.width}x${viewport.height}`, async ({ page }) => {
+    test.setTimeout(480000);
     await page.setViewportSize(viewport);
     const errors = [];
     page.on("pageerror", (error) => errors.push(error.message));
     await page.goto("/");
     await page.getByRole("button", { name: "Boshlash" }).tap();
-    for (let level = 0; level < 5; level++) {
+    for (let level = 0; level < solutions.length; level++) {
       for (const button of await page.locator(".dock button").all()) {
         if (!(await button.isVisible())) continue;
         const bounds = await button.boundingBox();
@@ -22,8 +22,9 @@ for (const viewport of [{ width: 360, height: 800 }, { width: 800, height: 360 }
       if (level === 0) await page.screenshot({ path: `output/playwright/mobile-${viewport.width}-level-1.png` });
       await win(page, true);
       await expect(page.getByLabel("3 yulduz", { exact: true })).toBeVisible();
-      if (level < 4) await page.getByRole("button", { name: "Keyingisi" }).tap();
+      if (level + 1 < solutions.length) await page.getByRole("button", { name: "Keyingisi" }).tap();
     }
+    await expect(page.getByRole("button", { name: "Keyingisi" })).toHaveCount(0);
     expect(errors).toEqual([]);
   });
 }

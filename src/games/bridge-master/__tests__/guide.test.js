@@ -112,9 +112,9 @@ describe("level 2: supports, one hint per piece", () => {
   });
 });
 
-describe("levels 4 and 5 never give the full answer", () => {
+describe("levels 4–20 never give the full answer", () => {
   it("only name the kind of piece that is missing", () => {
-    for (const n of [4, 5]) {
+    for (let n = 4; n <= 20; n++) {
       const lv = level(n);
       expect(lessonFor(lv)).toBeNull();
       const g = guide(lv, run(lv));

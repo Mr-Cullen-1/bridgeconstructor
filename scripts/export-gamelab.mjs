@@ -3,13 +3,11 @@ import { mkdir, readFile, readdir, writeFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { build } from "vite";
 import { createManifest } from "../src/gamelab/manifest.js";
-import { PACK_SIZE } from "../src/games/bridge-master/levels/pack.js";
 
 // Builds delivery/gamelab/Game.jsx: one UTF-8 file, `react` as the only import (GameLab contract §3).
 const root = fileURLToPath(new URL("../", import.meta.url));
 const levelDirectory = new URL("../src/games/bridge-master/levels/", import.meta.url);
-// Only the shipped pack (grades 1-2) goes into the manifest and the file; later levels stay in the source.
-const levelFiles = (await readdir(levelDirectory)).filter((n) => /^bridge-\d+\.json$/.test(n)).sort().slice(0, PACK_SIZE);
+const levelFiles = (await readdir(levelDirectory)).filter((n) => /^bridge-\d+\.json$/.test(n)).sort();
 const levelIds = await Promise.all(
   levelFiles.map(async (n) => JSON.parse(await readFile(new URL(n, levelDirectory), "utf8")).id),
 );
