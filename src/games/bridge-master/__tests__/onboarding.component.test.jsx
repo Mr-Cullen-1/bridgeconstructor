@@ -1,168 +1,157 @@
 // @vitest-environment jsdom
-import { beforeEach, expect, it, vi } from "vitest";
+import { expect, it, vi } from "vitest";
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import BridgeMaster from "../BridgeMaster.jsx";
-import { resetOnboardingMemory } from "../hooks/useOnboarding.js";
 
-// jsdom has no layout, so the card is never positioned (opacity 0); its text is still queryable.
-const card = () => screen.queryByLabelText("O‘yin bo‘yicha qo‘llanma", { selector: "section" });
-const shows = (text) => expect(card()).toHaveTextContent(text);
-const start = () => fireEvent.click(screen.getByRole("button", { name: "Qurishni boshlash" }));
-const gotIt = () => fireEvent.click(screen.getByRole("button", { name: "Tushunarli" }));
+// The robot's bubble is a status region; the hand is drawn by the overlay (needs layout, so not asserted here).
+const bubble = () => document.querySelector(".robot-bubble");
+const says = (text) => expect(bubble()).toHaveTextContent(text);
+const start = () => fireEvent.click(screen.getByRole("button", { name: "Boshlash" }));
 const node = (id) => fireEvent.click(screen.getByRole("button", { name: `Nuqta ${id}` }));
 const link = (a, b) => {
   node(a);
   node(b);
 };
 const tool = (name) => fireEvent.click(screen.getByRole("button", { name, exact: true }));
-const slow = { timeout: 3000 };
+const close = () => fireEvent.click(screen.getByRole("button", { name: "Maslahatni yopish" }));
+const reopen = () => fireEvent.click(screen.getByRole("button", { name: "Maslahatni ko‘rsatish" }));
+const undo = () => fireEvent.click(screen.getByRole("button", { name: "Ortga qaytarish" }));
 const goToLevel = (n, title) => {
-  fireEvent.click(screen.getAllByRole("button", { name: "Bosqichlar" })[0]);
+  fireEvent.click(screen.getByRole("button", { name: "Tanaffus" }));
+  fireEvent.click(screen.getByRole("button", { name: "Bosqichlar" }));
   fireEvent.click(screen.getByRole("button", { name: `${n}-bosqich: ${title}` }));
-  start();
 };
-const seenFirst = { onboardingSeen: ["bridge-01"] };
+const slow = { timeout: 4000 };
 
-beforeEach(() => resetOnboardingMemory());
-
-it("opens the tour once building starts for a brand-new player", () => {
+it("shows the first hint when building starts, with no extra dialog in between", () => {
   render(<BridgeMaster />);
-  expect(card()).toBeNull();
   start();
-  shows("1 / 10");
-  shows("Ko‘prik quramiz!");
+  says("Sariq nuqtani bosing!");
+  expect(screen.queryByRole("dialog")).toBeNull();
 });
 
-it("teaches level one in full: it names what to press and waits until the player does it", async () => {
-  const onDone = vi.fn();
-  render(<BridgeMaster config={{ onOnboardingDone: onDone }} />);
+it("follows level one tap by tap and ends on the Go button, without any 'Got it' button", () => {
+  render(<BridgeMaster />);
   start();
-  for (const heading of ["Ko‘prik quramiz!", "Bu — bosqich", "Material — sizning hamyoningiz", "Ikkita asbob"]) {
-    shows(heading);
-    gotIt();
-  }
-  shows("1-qadam: A nuqta");
-  shows("A nuqtani bosing"); // the button is named, never just "the highlighted spot"
-  expect(screen.queryByRole("button", { name: "Tushunarli" })).toBeNull();
+  says("Sariq nuqtani bosing!");
   node("A");
-  await waitFor(() => shows("B nuqtani bosing"), slow);
+  says("Endi B ni bosing!");
   node("B");
-  await waitFor(() => shows("Adashdingizmi?"), slow);
-  gotIt();
-  shows("B–C, C–D va D–E ni ulang");
-  for (const [a, b] of [["B", "C"], ["C", "D"], ["D", "E"]]) link(a, b);
-  await waitFor(() => shows("Ovoz va tanaffus"), slow);
-  gotIt();
-  shows("«Ko‘prikni sinash» tugmasini bosing");
-  expect(onDone).not.toHaveBeenCalled();
-  fireEvent.click(screen.getByRole("button", { name: "Ko‘prikni sinash" }));
-  await waitFor(() => expect(card()).toBeNull(), slow);
-  expect(onDone).toHaveBeenCalledWith("bridge-01");
+  says("B ni bosing!");
+  node("B");
+  says("Endi C ni bosing!");
+  node("C");
+  for (const [a, b] of [["C", "D"], ["D", "E"]]) link(a, b);
+  says("Ko‘prik tayyor!");
+  expect(screen.queryByRole("button", { name: "Tushunarli" })).toBeNull();
+  expect(screen.getByRole("button", { name: "Yurgizing" })).toBeInTheDocument();
 });
 
-it("teaches level two: the F support, the Support tool, the three ropes and the triangles", async () => {
-  const onDone = vi.fn();
-  render(<BridgeMaster config={{ ...seenFirst, onOnboardingDone: onDone }} />);
-  expect(card()).toBeNull();
-  goToLevel(2, "Tayanch kuchi");
-  shows("Yangi: tayanch nuqta!");
-  shows("1 / 6");
-  gotIt();
-  shows("A–B va B–E ni ulang");
-  link("A", "B");
-  link("B", "E");
-  await waitFor(() => shows("«Tayanch» tugmasini bosing"), slow);
-  tool("Tayanch");
-  await waitFor(() => shows("F–A, F–B va F–E ni ulang"), slow);
-  link("F", "A");
-  link("F", "B");
-  link("F", "E");
-  await waitFor(() => shows("Uchburchaklar!"), slow);
-  gotIt();
-  shows("«Ko‘prikni sinash» tugmasini bosing");
-  fireEvent.click(screen.getByRole("button", { name: "Ko‘prikni sinash" }));
-  await waitFor(() => expect(card()).toBeNull(), slow);
-  expect(onDone).toHaveBeenCalledWith("bridge-02");
-});
-
-it("steps back to the Support tool if the player returns to the Road tool", async () => {
-  render(<BridgeMaster config={seenFirst} />);
-  goToLevel(2, "Tayanch kuchi");
-  gotIt();
-  link("A", "B");
-  link("B", "E");
-  await waitFor(() => shows("«Tayanch» tugmasini bosing"), slow);
-  tool("Tayanch");
-  await waitFor(() => shows("F–A, F–B va F–E ni ulang"), slow);
-  tool("Yo‘l");
-  await waitFor(() => shows("«Tayanch» tugmasini bosing"), slow);
-});
-
-it("teaches level three: a triangle under every piece of road", async () => {
-  render(<BridgeMaster config={seenFirst} />);
-  goToLevel(3, "Uchburchak siri");
-  shows("Uchburchak siri");
-  gotIt();
-  shows("Yo‘lni A dan E gacha ulang");
-  for (const [a, b] of [["A", "B"], ["B", "C"], ["C", "D"], ["D", "E"]]) link(a, b);
-  await waitFor(() => shows("«Tayanch» tugmasini bosing"), slow);
-  tool("Tayanch");
-  await waitFor(() => shows("F ni A, B, C, D va E bilan ulang"), slow);
-  for (const id of ["A", "B", "C", "D", "E"]) link("F", id);
-  await waitFor(() => shows("To‘rtta uchburchak!"), slow);
-  gotIt();
-  shows("Tejamkor bo‘ling");
-});
-
-it("gives a short NEW note, once, on a level that changes something", () => {
-  render(<BridgeMaster config={{ onboardingSeen: ["bridge-01", "bridge-02", "bridge-03"] }} />);
-  goToLevel(4, "Oqilona quruvchi");
-  shows("YANGI!");
-  shows("Material kam!");
-  expect(card()).not.toHaveTextContent(/\d \/ \d/);
-});
-
-it("stays quiet on a level with nothing new", () => {
-  render(<BridgeMaster config={seenFirst} />);
-  goToLevel(5, "Yangi cho‘qqilar");
-  expect(card()).toBeNull();
-});
-
-it("can be skipped at any step: that silences every lesson and tells the host", () => {
-  const onDone = vi.fn();
-  const first = render(<BridgeMaster config={{ onOnboardingDone: onDone }} />);
-  start();
-  gotIt();
-  fireEvent.click(screen.getByRole("button", { name: "O‘tkazib yuborish" }));
-  expect(card()).toBeNull();
-  expect(onDone).toHaveBeenCalledWith("*");
-  first.unmount();
+it("rapid taps never desync the hint from the board", () => {
   render(<BridgeMaster />);
   start();
-  expect(card()).toBeNull();
-  goToLevel(2, "Tayanch kuchi");
-  expect(card()).toBeNull();
+  for (const id of ["A", "B", "B", "C", "C", "D", "D", "E"]) node(id);
+  says("Ko‘prik tayyor!");
 });
 
-it("stays away when the host turns it off or the player already finished that level", () => {
-  const off = render(<BridgeMaster config={{ onboarding: false }} />);
+it("recomputes after undo: removing the last piece brings its step back, and nothing blocks the board", () => {
+  render(<BridgeMaster />);
   start();
-  expect(card()).toBeNull();
-  off.unmount();
-  render(<BridgeMaster progress={{ completedLevelIds: ["bridge-01"], scopes: [] }} />);
-  start();
-  expect(card()).toBeNull();
+  for (const [a, b] of [["A", "B"], ["B", "C"], ["C", "D"], ["D", "E"]]) link(a, b);
+  says("Ko‘prik tayyor!");
+  undo();
+  says("D ni bosing!");
+  node("D"); // the board still answers while help is on
+  node("E");
+  fireEvent.keyDown(window, { key: "y", ctrlKey: true });
+  says("Ko‘prik tayyor!");
 });
+
+it("level two: one hint per support, ending with the test", () => {
+  render(<BridgeMaster />);
+  start();
+  goToLevel(2, "Tayanchli ko‘prik");
+  says("Avval yo‘lni ulang!");
+  link("A", "B");
+  link("B", "E");
+  says("Ko‘k tugmani bosing!");
+  tool("Tayanch");
+  says("F va A ni ulang!");
+  node("F");
+  says("Endi A ni bosing!");
+  node("A");
+  says("Endi F va B ni ulang!");
+  link("F", "B");
+  says("F va E ni ulang!");
+  link("F", "E");
+  says("Ko‘prik tayyor!");
+});
+
+it("× closes the hint of the current level only; the next level shows its own hint again", () => {
+  render(<BridgeMaster />);
+  start();
+  says("Sariq nuqtani bosing!");
+  close();
+  expect(bubble()).not.toHaveTextContent("Sariq nuqtani bosing!");
+  goToLevel(2, "Tayanchli ko‘prik");
+  says("Avval yo‘lni ulang!");
+});
+
+it("the robot reopens the hint and it continues from the bridge as it is now", () => {
+  render(<BridgeMaster />);
+  start();
+  close();
+  link("A", "B");
+  link("B", "C");
+  reopen();
+  says("C ni bosing!");
+  expect(screen.queryByRole("button", { name: "Maslahatni ko‘rsatish" })).toBeNull();
+});
+
+it("never reports an attempt to the host just because help was shown", () => {
+  const onAttemptStart = vi.fn();
+  render(<BridgeMaster onAttemptStart={onAttemptStart} />);
+  start();
+  link("A", "B");
+  close();
+  reopen();
+  expect(onAttemptStart).not.toHaveBeenCalled();
+});
+
+it("after a failed test, Retry keeps the bridge and the robot names the missing piece", async () => {
+  // Reduced motion skips the 3 s countdown so the run ends within the test.
+  const original = window.matchMedia;
+  window.matchMedia = (query) => ({ matches: /reduce/.test(query), media: query, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {} });
+  try {
+    await retryFlow();
+  } finally {
+    window.matchMedia = original;
+  }
+});
+
+async function retryFlow() {
+  render(<BridgeMaster config={{ onboarding: false }} />);
+  start();
+  goToLevel(2, "Tayanchli ko‘prik");
+  link("A", "B");
+  link("B", "E");
+  fireEvent.click(screen.getByRole("button", { name: "Yurgizing" }));
+  const again = await screen.findByRole("button", { name: "Yana urinish" }, slow);
+  expect(screen.getByRole("dialog")).toHaveTextContent("Bu yerga tayanch qo‘shing.");
+  fireEvent.click(again);
+  expect(screen.getByRole("button", { name: "Nuqta B" })).toBeInTheDocument();
+  await waitFor(() => expect(bubble()).toHaveTextContent("Ko‘k tugmani bosing!"), slow);
+  expect(document.querySelectorAll(".edge-hit").length).toBeGreaterThanOrEqual(2);
+}
 
 it("speaks the player's language", () => {
   render(<BridgeMaster lang="en" />);
-  fireEvent.click(screen.getByRole("button", { name: "Start building" }));
-  expect(screen.getByLabelText("Game tutorial", { selector: "section" })).toHaveTextContent("Let’s build a bridge!");
+  fireEvent.click(screen.getByRole("button", { name: "Start" }));
+  says("Tap the yellow dot!");
 });
 
-it("ends the tour as soon as the player finds the Test button on their own", async () => {
-  render(<BridgeMaster />);
-  start();
-  fireEvent.click(screen.getByRole("button", { name: "Ko‘prikni sinash" }));
-  await waitFor(() => expect(card()).toBeNull(), slow);
+it("addresses Russian players with «Вы»", () => {
+  render(<BridgeMaster lang="ru" />);
+  fireEvent.click(screen.getByRole("button", { name: /Начать/ }));
+  says("Нажмите на жёлтую точку!");
 });

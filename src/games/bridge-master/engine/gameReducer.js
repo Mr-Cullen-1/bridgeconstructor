@@ -23,6 +23,8 @@ export const initialState = (level, sessionId, classLevel = 5) => ({
   run: null,
   runId: 0,
   result: null,
+  // What went wrong in the last failed test, kept through Retry so the robot can point at it.
+  lastFailure: null,
 });
 const buildingActions = new Set([
   "SELECT_NODE",
@@ -160,6 +162,7 @@ export function gameReducer(state, action) {
       return {
         ...state,
         phase: "testing",
+        lastFailure: null,
         attempts: state.attempts + 1,
         run,
         runId: state.runId + 1,
@@ -200,6 +203,12 @@ export function gameReducer(state, action) {
             run: null,
             result: null,
             message: null,
+            lastFailure: state.run
+              ? {
+                  reasonCode: state.run.outcome.reasonCode,
+                  weakEdgeId: state.run.outcome.weakEdgeId,
+                }
+              : null,
           }
         : state;
     case "PAUSE":

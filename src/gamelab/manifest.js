@@ -1,14 +1,16 @@
-// GameLab contract v1 manifest. `levelIds` is passed in so the exported file always matches the level pack.
+// GameLab contract v1 manifest. The game is made for grades 1-2 (ages 6-8); the card's grade range (1-2) is set
+// by the platform at publish time, not here.
+// `levelIds` is passed in so the exported file always matches the level pack.
 export const SCORE_VERSION = 1;
 
 export const createManifest = (levelIds) => ({
   contractVersion: 1,
   gameId: "bridge-master",
-  version: "1.3.0",
+  version: "2.1.0",
   kind: "level",
-  title: { uz: "Bridge Master", ru: "Bridge Master", en: "Bridge Master" },
+  title: { uz: "Ko‘prik quramiz!", ru: "Строим мост!", en: "Let’s build a bridge!" },
   languages: ["uz", "ru", "en"],
-  ageRange: { min: 8 },
+  ageRange: { min: 6 },
   orientation: "any",
   devices: { mobile: true, desktop: true },
   modeIds: ["default"],

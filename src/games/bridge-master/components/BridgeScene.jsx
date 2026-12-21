@@ -10,11 +10,11 @@ export default function BridgeScene({
   edges,
   dispatch,
   t,
-  pose,
+  progress,
   broken = false,
   collapseSeconds = 0,
   countdown = 0,
-  tutorialNodeId,
+  cueNodeId,
   hintId,
   reducedMotion = false,
   hudTop,
@@ -25,14 +25,10 @@ export default function BridgeScene({
     world = useRef(null),
     frame = useRef({}),
     topRef = useRef(null),
-    bottomRef = useRef(null),
-    previousEdges = useRef(null),
-    projectedRef = useRef(null);
+    bottomRef = useRef(null);
   const [size, setSize] = useState({ width: 800, height: 470 });
   const [insets, setInsets] = useState({ top: 0, bottom: 0 });
-  const [hover, setHover] = useState(null),
-
-    [pops, setPops] = useState([]);
+  const [hover, setHover] = useState(null);
   const [ready, setReady] = useState(false);
   const camera = useMemo(
     () => createView(size.width, size.height, insets),
@@ -57,13 +53,18 @@ export default function BridgeScene({
         : null,
     [selected, target, level, edges, state.activeEdgeType],
   );
-  const projected = new Map(
-    level.nodes.map((n) => [n.id, projectNode(n, camera)]),
+  // On the first level a road point turns into a green check once it is connected: the child sees progress.
+  const connected = new Set(
+    level.difficulty <= 1
+      ? edges.filter((e) => e.isPlayerBuilt && e.type === "road").flatMap((e) => [e.fromNodeId, e.toNodeId])
+      : [],
   );
+  const projected = new Map(
+    level.nodes.map(n => [n.id, projectNode(n, camera)]),
+  );
+  // Put the first lesson's dots on the lower timber joints, clear of the tyres.
+  const jointOffset = level.difficulty === 1 ? 76 * camera.k : 0;
 
-  useEffect(() => {
-    projectedRef.current = projected;
-  });
   useEffect(() => {
     if (typeof ResizeObserver === "undefined") return;
     const observer = new ResizeObserver(([entry]) => {
@@ -99,7 +100,8 @@ export default function BridgeScene({
   }, [level]);
   useEffect(() => {
     frame.current = {
-      pose,
+      run: state.run,
+      progress,
       broken,
       collapseSeconds,
       phase: state.phase,
@@ -107,7 +109,7 @@ export default function BridgeScene({
       collapseEdgeIds: state.run?.outcome.collapseEdgeIds ?? [],
     };
     world.current?.render(frame.current);
-  }, [pose, broken, collapseSeconds, state.phase, reducedMotion, state.run]);
+  }, [progress, broken, collapseSeconds, state.phase, reducedMotion, state.run]);
   useEffect(() => {
     world.current?.resize(camera, size.width, size.height);
     world.current?.render(frame.current);
@@ -130,46 +132,6 @@ export default function BridgeScene({
     return () => cancelAnimationFrame(raf);
   }, [ready, reducedMotion, state.phase, level]);
 
-  // Floating "-14" / "+14" labels when material is spent or returned.
-  useEffect(() => {
-    const before = previousEdges.current;
-    previousEdges.current = { edges, levelId: level.id };
-    if (!before || before.levelId !== level.id || before.edges === edges) return;
-    const known = new Set(before.edges.map((e) => e.id)),
-      current = new Set(edges.map((e) => e.id));
-    const changes = [
-      ...edges.filter((e) => e.isPlayerBuilt && !known.has(e.id)).map((e) => [e, "-"]),
-      ...before.edges.filter((e) => e.isPlayerBuilt && !current.has(e.id)).map((e) => [e, "+"]),
-    ];
-    if (!changes.length) return;
-    const points = projectedRef.current;
-    setPops((list) =>
-      [
-        ...list,
-        ...changes.map(([edge, sign]) => {
-          const a = points.get(edge.fromNodeId),
-            b = points.get(edge.toNodeId);
-          return {
-            key: `${edge.id}:${sign}:${list.length}:${edges.length}`,
-            x: (a.x + b.x) / 2,
-            y: (a.y + b.y) / 2 - 18,
-            text: `${sign}${edge.cost}`,
-            gain: sign === "+",
-          };
-        }),
-      ].slice(-6),
-    );
-  }, [edges, level.id]);
-  // Floating labels belong to building; clear them when a test starts or a dialog opens.
-  useEffect(() => {
-    if (state.phase !== "building") setPops([]);
-  }, [state.phase]);
-  useEffect(() => {
-    if (!pops.length) return;
-    const timer = setTimeout(() => setPops([]), 1100);
-    return () => clearTimeout(timer);
-  }, [pops]);
-
   function activateNode(nodeId) {
     if (!locked) dispatch({ type: "SELECT_NODE", nodeId });
   }
@@ -182,7 +144,7 @@ export default function BridgeScene({
       <div ref={canvas} className="world-canvas" data-renderer={ready ? "layered" : "pending"} aria-hidden="true" />
       <div className="scene-vignette" aria-hidden="true" />
       <svg
-        className="bridge-scene scene-hitlayer"
+        className={`bridge-scene scene-hitlayer ${locked ? "is-locked" : ""}`}
         viewBox={`0 0 ${size.width} ${size.height}`}
         aria-label={t.collection}
       >
@@ -192,7 +154,7 @@ export default function BridgeScene({
             if (edges.some((e) => e.id === getEdgeKey(from, id))) return null;
             const a = projected.get(from),
               b = projected.get(id);
-            return <line key={`guide-${from}-${id}`} className="road-guide" x1={a.x} y1={a.y} x2={b.x} y2={b.y} />;
+            return <line key={`guide-${from}-${id}`} className="road-guide" transform={`translate(0 ${jointOffset})`} x1={a.x} y1={a.y} x2={b.x} y2={b.y} />;
           })}
         {edges
           .filter((e) => e.isPlayerBuilt)
@@ -200,8 +162,10 @@ export default function BridgeScene({
             const a = projected.get(edge.fromNodeId),
               b = projected.get(edge.toNodeId);
             const length = Math.max(1, Math.hypot(b.x - a.x, b.y - a.y));
-            const nx = (-(b.y - a.y) * 12) / length,
-              ny = ((b.x - a.x) * 12) / length;
+            const half = edge.type === "road" ? Math.max(14, 29 * camera.k) : 14;
+            const offset = edge.type === "road" ? -9 * camera.k : 0;
+            const nx = (-(b.y - a.y) * half) / length,
+              ny = ((b.x - a.x) * half) / length;
             return (
               <polygon
                 key={edge.id}
@@ -209,6 +173,7 @@ export default function BridgeScene({
                 tabIndex={locked ? -1 : 0}
                 aria-disabled={locked}
                 aria-label={t.edge(edge.fromNodeId, edge.toNodeId)}
+                transform={`translate(0 ${offset})`}
                 points={`${a.x + nx},${a.y + ny} ${b.x + nx},${b.y + ny} ${b.x - nx},${b.y - ny} ${a.x - nx},${a.y - ny}`}
                 className="edge-hit"
                 fill="transparent"
@@ -226,6 +191,7 @@ export default function BridgeScene({
           })}
         {preview && (
           <line
+            transform={`translate(0 ${jointOffset})`}
             x1={projected.get(selected.id).x}
             y1={projected.get(selected.id).y}
             x2={projected.get(target.id).x}
@@ -240,7 +206,8 @@ export default function BridgeScene({
         {level.nodes.map((node) => {
           const p = projected.get(node.id),
             active = state.selectedNodeId === node.id,
-            cue = tutorialNodeId === node.id;
+            cue = cueNodeId === node.id,
+            checked = connected.has(node.id) && !active;
           const hovered = preview?.b.id === node.id;
           const skin = active || cue ? "node-selected" : hovered ? (preview.ok ? "node-valid" : "node-invalid") : node.type === "anchor" ? "node-anchor" : "node-idle";
           return (
@@ -253,6 +220,7 @@ export default function BridgeScene({
               data-tour={`node-${node.id}`}
               aria-pressed={active}
               aria-describedby={cue ? hintId : undefined}
+              transform={`translate(0 ${jointOffset})`}
               className={`node-marker ${active ? "selected" : ""} ${cue ? "tutorial-node" : ""}`}
               onPointerEnter={() => setHover(node.id)}
               onPointerLeave={() => setHover(null)}
@@ -270,7 +238,7 @@ export default function BridgeScene({
               {(active || cue) && !locked && <circle className="node-ring" cx={p.x} cy={p.y} r={nodeSize * 0.42} fill="none" stroke={active ? "#43eaff" : "#ffffff"} strokeWidth="2.5" />}
               <image
                 className={`node-skin ${cue ? "node-cue" : ""}`}
-                href={svg(skin)}
+                href={svg(checked ? "check-badge" : skin)}
                 x={p.x - nodeSize / 2}
                 y={p.y - nodeSize / 2}
                 width={nodeSize}
@@ -287,16 +255,11 @@ export default function BridgeScene({
           );
         })}
       </svg>
-      {pops.map((pop) => (
-        <span key={pop.key} className={`cost-pop ${pop.gain ? "gain" : ""}`} style={{ left: pop.x, top: pop.y }} aria-hidden="true">
-          {pop.text}
-        </span>
-      ))}
       <div className="hud-top" ref={topRef}>
         {hudTop}
       </div>
       <div className="hud-bottom" ref={bottomRef}>
-        {hudBottom}
+        <div className="play-tray">{hudBottom}</div>
       </div>
       {countdown > 0 && (
         <div className="countdown" aria-live="polite">

@@ -13,7 +13,7 @@ it("opens the current page and selects the twentieth level without losing earned
   render(<LevelSelect levels={levels} t={uz} currentLevelId="level-18"
     scores={{ "level-20": 3 }} onSelect={onSelect} onClose={() => {}} />);
   expect(screen.queryByRole("button", { name: "1-bosqich: Ko‘prik 1" })).not.toBeInTheDocument();
-  expect(screen.getByRole("button", { name: "18-bosqich: Ko‘prik 18" })).toHaveTextContent("Hozirgi");
+  expect(screen.getByRole("button", { name: "18-bosqich: Ko‘prik 18" })).toHaveTextContent("Shu yerda");
   expect(screen.getByLabelText("3 yulduz")).toBeVisible();
   expect(screen.getByRole("button", { name: "Keyingi sahifa" })).toBeDisabled();
   fireEvent.click(screen.getByRole("button", { name: "20-bosqich: Ko‘prik 20" }));

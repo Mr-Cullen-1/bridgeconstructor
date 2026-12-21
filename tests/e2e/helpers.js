@@ -1,51 +1,45 @@
 import { expect } from "@playwright/test";
+
+export const press = (locator, touch = false) => (touch ? locator.tap() : locator.click());
+
 export async function connect(page, pairs, touch = false) {
   let type = "road";
   for (const [a, b, edgeType = "road"] of pairs) {
     if (type !== edgeType) {
-      const material = page
-        .getByRole("button", {
-          name: edgeType === "road" ? "Yo‘l" : "Tayanch",
-          exact: true,
-        });
-      if (touch) await material.tap();
-      else await material.click();
+      await press(page.getByRole("button", { name: edgeType === "road" ? "Yo‘l" : "Tayanch", exact: true }), touch);
       type = edgeType;
     }
     for (const id of [a, b]) {
-      const node = page.getByRole("button", {
-        name: `Nuqta ${id.toUpperCase()}`,
-        exact: true,
-      });
-      if (touch) await node.tap();
-      else await node.click();
+      await press(page.getByRole("button", { name: `Nuqta ${id.toUpperCase()}`, exact: true }), touch);
     }
   }
 }
-export async function start(page) {
+
+// The welcome screen is only shown on level 1; this opens it and presses the big green button.
+export async function start(page, touch = false) {
   await page.goto("/");
-  await page.getByRole("button", { name: "Qurishni boshlash" }).click();
+  await press(page.getByRole("button", { name: "Boshlash" }), touch);
 }
+
+export const testButton = (page) => page.getByRole("button", { name: "Yurgizing", exact: true });
+
 export async function win(page, touch = false) {
-  const button = page.getByRole("button", { name: "Ko‘prikni sinash", exact: true });
-  if (touch) await button.tap();
-  else await button.click();
-  await expect(
-    page.getByRole("dialog", { name: "Ajoyib ko‘prik!" }),
-  ).toBeVisible();
+  await press(testButton(page), touch);
+  await expect(page.getByRole("dialog", { name: "Barakalla!" })).toBeVisible();
 }
-export async function choose(page, index, title) {
-  await page
-    .getByRole("button", { name: "Bosqichlar", exact: true })
-    .first()
-    .click();
-  const previous = page.getByRole("button", { name: "Oldingi sahifa" });
-  while (await previous.isEnabled()) await previous.click();
-  for (let i = 0; i < Math.floor((index - 1) / 5); i++) {
-    await page.getByRole("button", { name: "Keyingi sahifa" }).click();
-  }
-  await page
-    .getByRole("button", { name: `${index}-bosqich: ${title}`, exact: true })
-    .click();
-  await page.getByRole("button", { name: "Qurishni boshlash" }).click();
+
+export async function openLevels(page, touch = false) {
+  await press(page.getByRole("button", { name: "Tanaffus", exact: true }), touch);
+  await press(page.getByRole("button", { name: "Bosqichlar", exact: true }), touch);
 }
+
+// Picks a level from the pause menu. Levels after the first start building straight away.
+export async function choose(page, index, title, touch = false) {
+  await openLevels(page, touch);
+  await press(page.getByRole("button", { name: `${index}-bosqich: ${title}`, exact: true }), touch);
+  if (index === 1) await press(page.getByRole("button", { name: "Boshlash" }), touch);
+}
+
+export const TITLES = ["Birinchi ko‘prik", "Tayanchli ko‘prik", "Uchburchaklar", "Kam taxta", "Baland qirg‘oq"];
+export const fitsPage = (page) =>
+  page.evaluate(() => document.documentElement.scrollWidth <= innerWidth && document.documentElement.scrollHeight <= innerHeight);

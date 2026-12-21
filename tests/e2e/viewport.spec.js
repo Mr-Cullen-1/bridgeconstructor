@@ -1,84 +1,66 @@
 import { test, expect } from "@playwright/test";
-import { start, connect } from "./helpers.js";
+import { start, connect, win, fitsPage, openLevels } from "./helpers.js";
 import { solutions } from "../../src/games/bridge-master/__tests__/fixtures/solutions.js";
 
-for (const viewport of [
-  { width: 1366, height: 768 },
-  { width: 1920, height: 1080 },
-  { width: 1024, height: 600 },
-  { width: 1024, height: 551 },
-  { width: 1024, height: 701 },
-  { width: 1024, height: 741 },
-  { width: 768, height: 1024 },
-  { width: 360, height: 800 },
-  { width: 390, height: 844 },
-  { width: 320, height: 568 },
-  { width: 800, height: 360 },
-]) {
-  test(`game and controls fit viewport ${viewport.width}x${viewport.height}`, async ({
-    page,
-  }) => {
+// The sizes the task lists, plus 1024x551 (the shortest height a tablet browser leaves).
+const VIEWPORTS = [
+  [320, 568], [360, 640], [360, 800], [390, 844], [412, 915], [568, 320], [740, 360],
+  [800, 360], [844, 390], [768, 1024], [1024, 600], [1024, 768], [1366, 768], [1920, 1080], [1024, 551],
+].map(([width, height]) => ({ width, height }));
+const inside = (box, viewport) =>
+  box.x >= -0.5 && box.y >= -0.5 && box.x + box.width <= viewport.width + 0.5 && box.y + box.height <= viewport.height + 0.5;
+
+for (const viewport of VIEWPORTS) {
+  test(`welcome screen, game and dock fit ${viewport.width}x${viewport.height}`, async ({ page }) => {
     await page.setViewportSize(viewport);
     await page.goto("/");
-    const fits = () =>
-      page.evaluate(() => ({
-        width: document.documentElement.scrollWidth <= innerWidth,
-        height: document.documentElement.scrollHeight <= innerHeight,
-        controls: [
-          ...document.querySelectorAll('[role="dialog"] button'),
-        ].every((b) => {
-          const r = b.getBoundingClientRect();
-          return r.top >= 0 && r.bottom <= innerHeight;
-        }),
-      }));
-    expect(await fits()).toEqual({ width: true, height: true, controls: true });
-    await page.getByRole("button", { name: "Qurishni boshlash" }).click();
+    expect(await fitsPage(page)).toBe(true);
+    const cta = page.getByRole("button", { name: "Boshlash" });
+    expect(inside(await cta.boundingBox(), viewport)).toBe(true);
+    await page.screenshot({ path: `output/playwright/intro-${viewport.width}x${viewport.height}.png` });
+    await cta.click();
     await expect(page.locator('.world-canvas[data-renderer="layered"]')).toBeVisible();
-    const toolbar = await page.locator(".toolbar").boundingBox();
-    expect(toolbar.y + toolbar.height).toBeLessThanOrEqual(viewport.height);
-    for (const button of await page.locator(".toolbar button").all()) {
-      const bounds = await button.boundingBox();
-      expect(bounds.y + bounds.height).toBeLessThanOrEqual(viewport.height);
-      expect(bounds.x).toBeGreaterThanOrEqual(0);
-      expect(bounds.x + bounds.width).toBeLessThanOrEqual(viewport.width);
+    // The HUD: back, level pill, sound, pause, and the dock — all reachable and on screen.
+    for (const name of ["Orqaga", "Ovozni yoqish", "Tanaffus"]) {
+      expect(inside(await page.getByRole("button", { name }).boundingBox(), viewport)).toBe(true);
     }
-    const scene = await page.locator(".scene-wrap").boundingBox();
-    expect(scene.height).toBeGreaterThanOrEqual(viewport.height * 0.42);
+    expect(inside(await page.locator(".kid-pill").boundingBox(), viewport)).toBe(true);
+    for (const button of await page.locator(".dock button").all()) {
+      if (await button.isVisible()) expect(inside(await button.boundingBox(), viewport)).toBe(true);
+    }
+    // Every node is a big enough target for a small finger.
+    for (const node of await page.getByRole("button", { name: /^Nuqta / }).all()) {
+      const target = await node.locator("circle").first().boundingBox();
+      expect(target.width).toBeGreaterThanOrEqual(43.9);
+    }
     await connect(page, solutions[0]);
-    await page.screenshot({
-      path: `output/playwright/3d-${viewport.width}x${viewport.height}.png`,
-    });
-    await page.getByRole("button", { name: "Ko‘prikni sinash" }).click();
-    await expect(
-      page.getByRole("dialog", { name: "Ajoyib ko‘prik!" }),
-    ).toBeVisible();
-    expect(await fits()).toEqual({ width: true, height: true, controls: true });
-    await page
-      .getByRole("button", { name: "Bosqichlar", exact: true })
-      .last()
-      .click();
-    await expect(
-      page.getByRole("dialog", { name: "Sarguzashtni tanlang" }),
-    ).toBeVisible();
-    expect(await fits()).toEqual({ width: true, height: true, controls: true });
+    await page.screenshot({ path: `output/playwright/game-${viewport.width}x${viewport.height}.png` });
+    // The robot's sentence and the Go button must not cover each other.
+    const go = await page.getByRole("button", { name: "Yurgizing", exact: true }).boundingBox();
+    const say = await page.locator(".robot-bubble-say").first().boundingBox();
+    const apart = go.x + go.width <= say.x || say.x + say.width <= go.x || go.y + go.height <= say.y || say.y + say.height <= go.y;
+    expect(apart).toBe(true);
+    await win(page);
+    expect(await fitsPage(page)).toBe(true);
+    for (const button of await page.getByRole("dialog").getByRole("button").all()) {
+      expect(inside(await button.boundingBox(), viewport)).toBe(true);
+    }
   });
 }
 
-test("selecting and deleting a segment keeps node hit targets aligned and gameplay usable", async ({
-  page,
-}) => {
+test("selecting and deleting a segment keeps node hit targets aligned", async ({ page }) => {
   await start(page);
   await connect(page, solutions[0]);
-  await page.getByRole("button", { name: "Kesma A–B" }).click();
-  await page
-    .getByRole("button", { name: "Tanlangan kesmani o‘chirish" })
-    .click();
-  await expect(page.getByLabel("Material sarfi")).toContainText("42 / 80");
+  await page.getByRole("button", { name: "Bo‘lak A–B" }).click();
+  await page.keyboard.press("Delete");
+  await expect(page.getByRole("button", { name: "Yurgizing", exact: true })).toHaveCount(0);
+  await connect(page, [["a", "b"]]);
+  await expect(page.getByRole("button", { name: "Yurgizing", exact: true })).toBeVisible();
+  await openLevels(page);
+  await expect(page.getByRole("dialog", { name: "Bosqichni tanlang" })).toBeVisible();
 });
 
-test("normal-motion world animates and a hidden tab pauses the whole simulation", async ({
-  page,
-}) => {
+test("normal-motion world animates and a hidden tab pauses the whole simulation", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "no-preference" });
   await start(page);
   const canvas = page.locator('.world-canvas[data-renderer="layered"]');
@@ -87,18 +69,14 @@ test("normal-motion world animates and a hidden tab pauses the whole simulation"
   await page.waitForTimeout(450);
   expect((await canvas.screenshot()).equals(moving)).toBe(false);
   await connect(page, solutions[0]);
-  await page.getByRole("button", { name: "Ko‘prikni sinash" }).click();
-  // Control the browser visibility input; exercise the real game listener and RAF lifecycle.
+  await page.getByRole("button", { name: "Yurgizing", exact: true }).click();
   await page.evaluate(() => {
-    Object.defineProperty(document, "hidden", {
-      configurable: true,
-      get: () => true,
-    });
+    Object.defineProperty(document, "hidden", { configurable: true, get: () => true });
     document.dispatchEvent(new Event("visibilitychange"));
   });
-  const paused = page.getByRole("dialog", { name: "Biroz dam olamizmi?" });
+  const paused = page.getByRole("dialog", { name: "Dam olamizmi?" });
   await expect(paused).toBeVisible();
-  await expect(paused).toHaveCSS("transform", "none");
+  await expect(paused).toHaveCSS("transform", "none"); // entrance animation finished
   const frozen = await canvas.screenshot();
   await page.waitForTimeout(7500);
   expect((await canvas.screenshot()).equals(frozen)).toBe(true);
@@ -107,11 +85,7 @@ test("normal-motion world animates and a hidden tab pauses the whole simulation"
     document.dispatchEvent(new Event("visibilitychange"));
   });
   await expect(paused).toBeVisible();
-  await expect(
-    page.getByRole("dialog", { name: "Ajoyib ko‘prik!" }),
-  ).toHaveCount(0);
+  await expect(page.getByRole("dialog", { name: "Barakalla!" })).toHaveCount(0);
   await page.getByRole("button", { name: "Davom etish" }).click();
-  await expect(
-    page.getByRole("dialog", { name: "Ajoyib ko‘prik!" }),
-  ).toBeVisible();
+  await expect(page.getByRole("dialog", { name: "Barakalla!" })).toBeVisible();
 });

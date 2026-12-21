@@ -1,6 +1,6 @@
 # Bridge Master
 
-Junior IT Academy GameLab uchun React asosidagi ko‘prik qurish o‘yini. Dunyo — «Junior Bridge Constructor» dizayn paketidan olingan qatlamli 2D (2.5D) illustratsiya: osmon, tog‘lar, daryo, qoyalar, daraxtlar, yo‘l, yuk mashinasi va robot; boshqaruv — paketning SVG panellari va tugmalari; nuqtalar accessible SVG hit-targetlar. 20 ta bosqich, road/support qurilishi, material byudjeti, undo/redo/delete va deterministik ko‘prik tekshiruvi mavjud. WebGL va Three.js kerak emas.
+Junior IT Academy GameLab uchun React asosidagi ko‘prik qurish o‘yini. Dunyo — «Junior Bridge Constructor» dizayn paketidan olingan qatlamli 2D (2.5D) illustratsiya: osmon, tog‘lar, daryo, qoyalar, daraxtlar, yo‘l, yuk mashinasi va robot; boshqaruv — paketning SVG panellari va tugmalari; nuqtalar accessible SVG hit-targetlar. **1–2-sinf (6–8 yosh)** uchun: GameLab’ga **5 bosqichli paket** topshiriladi (bosqichlar 1–5; manba kodida yana 15 ta murakkab bosqich saqlangan, lekin eksportga kirmaydi — `levels/pack.js`, `PACK_SIZE`). Ekran minimal: orqaga, bosqich nomi, ovoz, pauza; robot bitta qisqa gap aytadi va barmoq bilan ko‘rsatadi; 1-bosqichda faqat «Yurgizing» tugmasi (yo‘l tayyor bo‘lgach) chiqadi. Road/support qurilishi, taxta byudjeti (raqamsiz chiziq + yulduz belgisi), undo/redo/delete va deterministik ko‘prik tekshiruvi mavjud. WebGL va Three.js kerak emas.
 
 Interfeys butun viewportga moslashadi: o‘yin, boshqaruv va asosiy modallar uchun sahifa scrolli kerak emas. Mobil qurilmada ham nuqtalar ketma-ket tap bilan ulanadi.
 
@@ -35,14 +35,16 @@ E2E konfiguratsiyasi o‘rnatilgan **Google Chrome** va **Microsoft Edge** bilan
 
 Klaviatura: **Tab** fokus, **Enter/Space** tanlash, **Esc** tanlovni bekor qilish, **Delete/Backspace** tanlangan kesmani o‘chirish, **Ctrl/Cmd+Z** undo, **Ctrl/Cmd+Y** (yoki Ctrl+Shift+Z) redo. Touch ham ikki marta ketma-ket nuqta tanlash orqali ishlaydi; drag shart emas.
 
-**Ko‘rsatma (onboarding).** Kirish oynasidan keyin birinchi marta o‘ynaganda robot haqiqiy tugmalar va nuqtalar ustida spotlight bilan o‘rgatadi: qo‘l ko‘rsatkichi, chizilib ko‘rsatiladigan namuna chiziqlar va tugma nomi bilan vazifa («A nuqtani bosing», «Ko‘prikni sinash» tugmasini bosing). Dars bosqichga bog‘langan (`onboarding/steps.js`): 1–3-bosqichlar to‘liq (nuqtalar → yo‘l → tayanch → uchburchak → sinash), 4, 7, 10, 12, 17-bosqichlarda esa nima yangi ekani haqida qisqa «YANGI!» eslatma. Dars faqat shu bosqich hali yakunlanmagan bo‘lsa va ko‘rilmagan bo‘lsa ochiladi; «O‘tkazib yuborish» barcha darslarni o‘chiradi. O‘yin brauzer xotirasiga yozmaydi (GameLab eksporti `localStorage`ni taqiqlaydi): ko‘rilgan darslarni host saqlaydi — `config.onboardingSeen` (dars id’lari, `"*"` = hammasi), `config.onOnboardingDone(lessonId)`, butunlay o‘chirish uchun `config.onboarding: false`. Standalone ilova (`src/App.jsx`) buni `localStorage`da saqlaydi; `?tour` hamma darsni qayta ko‘rsatadi. Testlar: `tests/e2e/onboarding.spec.js`.
+**Robot yordamchi (ko‘rsatma).** Qadamlar skripti yo‘q: `onboarding/guide.js` dagi sof `getGuide()` funksiyasi har safar *haqiqiy holat*dan (bosqich, mavjud bo‘laklar, tanlangan nuqta, faol asbob, dvijok bahosi) robot matnini, qo‘l ishora qiladigan joyni, namuna chiziqni va (muvaffaqiyatsiz sinovdan keyin) muammoli joyni hisoblaydi. Shuning uchun Ctrl+Z / Ctrl+Y, o‘chirish, Esc, Qayta urinish, pauza va bosqich almashtirish hech qachon eskirgan maslahat qoldirmaydi, va fixture’dagi yagona yechimga bog‘liq emas — dvijok qoidalariga mos har qanday to‘g‘ri qurilma tan olinadi. 1–3-bosqichlar «reja» bilan o‘rgatiladi (1-bosqich: A→B→C… nuqtama-nuqta bosish, qo‘l *bosadi*, sudramaydi; 2–3: yo‘l → ko‘k tugma → har bir tayanch «F va A ni ulang!»), 4–5-bosqichlarda faqat qaysi turdagi bo‘lak yetishmasligi aytiladi, to‘liq yechim hech qachon ko‘rsatilmaydi. Qo‘l, rang halqa va chiziq `GuideOverlay.jsx` da chiziladi: bosishni to‘smaydi, o‘yinni qoraytirmaydi, topilmagan element chizilmaydi. × tugmasi faqat joriy bosqich maslahatini yopadi; robotni (yoki «?» belgisini) bosish uni qaytaradi va qurilgan ko‘prik joyida qoladi. Hech narsa brauzer xotirasiga yozilmaydi; host `config.onboarding: false` bilan o‘chirishi mumkin, `config.onboardingSeen` (bosqich id’lari yoki `"*"`) va `config.onOnboardingDone(lessonId)` saqlanadi (bosqich muvaffaqiyatli o‘tilganda chaqiriladi). Testlar: `__tests__/guide.test.js`, `__tests__/onboarding.component.test.jsx`, `tests/e2e/onboarding.spec.js`.
+**Murojaat.** Matnlarning hammasi hurmat shaklida: o‘zbekcha «siz», ruscha «Вы» (`i18n.test.js` buni avtomatik tekshiradi).
+**Layout konteynerga qarab.** `.bridge-app` — `container: bm / size`; barcha moslashuvchan qoidalar `@container` (oynaga emas, host bergan haqiqiy o‘lchamga) bilan yozilgan. Mobil yuqori panel: 1-qator orqaga + bosqich nomi + ovoz + pauza, 2-qator saqlash belgisi va taxta shkalasi — bir-birini hech qachon yopmaydi.
 
 Pause va yashirin browser tab vaqtni/animatsiyani to‘xtatadi. Sound dastlab o‘chiq; yoqilganda yengil sintezlangan UI ovozi mavjud. Reduced-motion sozlamasi animatsiyani qisqartiradi.
 
 ## Arxitektura
 
 - `src/games/bridge-master/engine/` — React/DOMsiz graph, build rules, narx, stability, simulation, scoring va reducer.
-- `levels/bridge-01.json` … `bridge-20.json` — koordinatalar, budget, cheklovlar va thresholdlar.
+- `levels/bridge-01.json` … `bridge-20.json` — koordinatalar, budget, cheklovlar va thresholdlar (1–2-sinf paketi: birinchi 5 tasi).
 - `components/` — canvas lifecycle, kameraga mos accessible SVG input, boshqaruv va modallar.
 - `scene/` — qatlamli 2D sahna (`scene2d.js`), stage↔ekran geometriyasi (`view.js`) va ovoz sintezi.
 - `assets/design/` — dizayn paketidan generatsiya qilingan WebP/SVG assetlar (`index.js` ularni nomi bilan beradi).
@@ -67,7 +69,7 @@ Sahna DOM va CSS orqali chiziladi (`src/games/bridge-master/scene/scene2d.js`): 
 import BridgeMaster from './games/bridge-master';
 
 <BridgeMaster
-  classLevel={5}
+  classLevel={2}
   lang="uz"
   onFinished={result => console.log(result)}
   onExit={metadata => console.log(metadata)}
@@ -100,9 +102,11 @@ npm.cmd run export:gamelab   # delivery/gamelab/Game.jsx + manifest tekshiruvi
 npm.cmd run test:gamelab     # eksport + mock host brauzer testlari (dev server kerak emas, avtomatik ishga tushadi)
 ```
 
-Kirish: `src/gamelab/Game.jsx` (props: `context, lang, progress, saveState, onAttemptStart, onAttemptEnd, onRetrySave, onExit, onEvent`). Mock host: `gamelab-host.html` (`?lang=ru&save=error|offline&artifact=1`). Tafsilot va qarorlar: [GameLab v1](docs/contracts/gamelab-v1.md). Matnlar UZ/RU/EN (`src/games/bridge-master/i18n/`). Kirish oynasi GameLab dizaynida (3D robot/tanga/kubok assetlari `scripts/make-intro-assets.mjs` bilan olingan).
+Kirish: `src/gamelab/Game.jsx` (props: `context, lang, progress, saveState, onAttemptStart, onAttemptEnd, onRetrySave, onExit, onEvent`). Mock host: `gamelab-host.html` (`?lang=ru&save=error|offline&artifact=1`). Tafsilot va qarorlar: [GameLab v1](docs/contracts/gamelab-v1.md). Matnlar UZ/RU/EN (`src/games/bridge-master/i18n/`). Kirish oynasi 1–2-sinf uchun: sarlavha, 3 ta rasmli qadam («Nuqtalarni ulang → Ko‘prik quring → Mashinani yurgizing») va bitta katta «Boshlash» tugmasi (referencelar/ dizayniga mos). Matnlar juda qisqa; audio/TTS yo‘q (kontraktda tashqi resurs yo‘q).
 
-## Bitta JSX orqali LMSga topshirish (eski LMS v1)
+## Bitta JSX orqali LMSga topshirish (eski LMS v1 — **eskirgan**)
+
+> Bu bo‘lim GameLab’dan oldingi LMS v1 uchun. 1–2-sinf qayta dizaynidan keyin `delivery/BridgeMaster.jsx`, `test:lms` va `docs/qa/` qayta eksport/yangilanmagan; GameLab uchun faqat yuqoridagi `export:gamelab` ishlatiladi.
 
 Tayyor fayllar: [BridgeMaster.jsx](delivery/BridgeMaster.jsx) va [LMS dev jamoasi uchun hujjat](delivery/LMS-INTEGRATION.md).
 O‘yin, CSS, 20 ta level va Three.js bir JSX ichida; host faqat React runtime va callback transportini beradi. Kontent versiyasi `1.1.0`, callback kontrakti `v1`. Bosqichlar beshtadan to‘rtta sahifada tanlanadi; oyna joriy bosqich sahifasida ochiladi.

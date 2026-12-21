@@ -10,6 +10,10 @@ const mod = params.has("artifact")
   ? await import("/delivery/gamelab/Game.jsx")
   : await import("../../src/gamelab/Game.jsx");
 const Game = mod.default;
+// ?w=360&h=640 gives the game a container smaller than the window (the real host embeds it in a frame).
+for (const [key, prop] of [["w", "width"], ["h", "height"]]) {
+  if (params.has(key)) document.getElementById("root").style[prop] = `${Number(params.get(key))}px`;
+}
 const manifest = mod.gameCenterManifest ?? createManifest(levels.map((l) => l.id));
 
 const store = {

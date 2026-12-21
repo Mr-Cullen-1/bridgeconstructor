@@ -20,9 +20,8 @@ export function createView(width, height, insets = {}) {
   const free = Math.max(120, height - top - bottom);
   const w = BOUNDS.right - BOUNDS.left,
     h = BOUNDS.bottom - BOUNDS.top;
-  // On phones the bridge takes about three quarters of the width, so the banks, the road and the trees
-  // around it stay in view and the scene feels like the real place; elsewhere it fills the width.
-  const fill = width < 700 ? 0.72 : (width - 48) / width;
+  // Reserve enough space on either bank to park the entire truck.
+  const fill = 0.72;
   const k = clamp(Math.min((width * fill) / w, (free - 44) / h), 0.2, 1.35);
   const cx = (BOUNDS.left + BOUNDS.right) / 2,
     cy = (BOUNDS.top + BOUNDS.bottom) / 2;
@@ -31,7 +30,7 @@ export function createView(width, height, insets = {}) {
     height,
     k,
     ox: width / 2 - cx * k,
-    oy: top + free / 2 - cy * k,
+    oy: top + free / 2 - cy * k - (height > width ? Math.min(free * 0.025, Math.max(0, (free - h * k - 56) / 2)) : 0),
   };
 }
 

@@ -2,52 +2,61 @@
 import { expect, it } from "vitest";
 import { render, screen, fireEvent } from "@testing-library/react";
 import BridgeMaster from "../BridgeMaster.jsx";
+
+const start = () => fireEvent.click(screen.getByRole("button", { name: "Boshlash" }));
+const node = (id) => fireEvent.click(screen.getByRole("button", { name: `Nuqta ${id}` }));
+const undo = () => screen.getByRole("button", { name: "Ortga qaytarish" });
+const go = () => screen.queryByRole("button", { name: "Yurgizing" });
+const goToLevel = (n, title) => {
+  fireEvent.click(screen.getByRole("button", { name: "Tanaffus" }));
+  fireEvent.click(screen.getByRole("button", { name: "Bosqichlar" }));
+  fireEvent.click(screen.getByRole("button", { name: `${n}-bosqich: ${title}` }));
+};
+
 it("lets a new player build, undo and test a bridge using accessible controls", () => {
   render(<BridgeMaster />);
-  fireEvent.click(screen.getByRole("button", { name: "Qurishni boshlash" }));
-  expect(screen.getByRole("button", { name: "Nuqta A" })).toHaveAttribute("aria-describedby", screen.getByRole("status").id);
-  fireEvent.click(screen.getByRole("button", { name: "Nuqta A" }));
-  expect(screen.getByRole("button", { name: "Nuqta B" })).toHaveAttribute("aria-describedby", screen.getByRole("status").id);
-  fireEvent.click(screen.getByRole("button", { name: "Nuqta B" }));
-  expect(screen.getByLabelText("Material sarfi")).toHaveTextContent("14 / 80");
-  fireEvent.click(screen.getByRole("button", { name: "Ortga qaytarish" }));
-  expect(screen.getByLabelText("Material sarfi")).toHaveTextContent("0 / 80");
-  for (const [a, b] of [
-    ["A", "B"],
-    ["B", "C"],
-    ["C", "D"],
-    ["D", "E"],
-  ]) {
-    fireEvent.click(screen.getByRole("button", { name: `Nuqta ${a}` }));
-    fireEvent.click(screen.getByRole("button", { name: `Nuqta ${b}` }));
+  start();
+  expect(screen.getByRole("button", { name: "Nuqta A" })).toHaveAttribute("aria-describedby", expect.any(String));
+  expect(undo()).toBeDisabled();
+  node("A");
+  node("B");
+  expect(undo()).toBeEnabled();
+  fireEvent.click(undo());
+  expect(undo()).toBeDisabled();
+  // The big Go button only appears once the whole road is joined.
+  expect(go()).toBeNull();
+  for (const [a, b] of [["A", "B"], ["B", "C"], ["C", "D"], ["D", "E"]]) {
+    node(a);
+    node(b);
   }
-  expect(screen.getByRole("button", { name: "Ko‘prikni sinash" })).toHaveAttribute("aria-describedby", screen.getByRole("status").id);
-  fireEvent.click(screen.getByRole("button", { name: "Ko‘prikni sinash" }));
-  expect(
-    screen.getByRole("button", { name: "Ortga qaytarish" }),
-  ).toBeDisabled();
+  expect(go()).not.toBeNull();
+  fireEvent.click(go());
+  expect(undo()).toBeDisabled();
 });
+
 it("shows understandable invalid build feedback", () => {
   render(<BridgeMaster />);
-  fireEvent.click(screen.getByRole("button", { name: "Qurishni boshlash" }));
-  fireEvent.click(screen.getByRole("button", { name: "Nuqta A" }));
-  fireEvent.click(screen.getByRole("button", { name: "Nuqta E" }));
-  expect(screen.getByRole("status")).toHaveTextContent("juda uzun");
+  start();
+  node("A");
+  node("E");
+  expect(screen.getAllByRole("status", { hidden: true }).some((el) => /yaqinroq nuqtani tanlang/i.test(el.textContent))).toBe(true);
 });
-it("redo brings back an undone segment through the toolbar and Ctrl+Y", () => {
+
+it("redo brings back an undone segment through the dock and Ctrl+Y", () => {
   render(<BridgeMaster config={{ onboarding: false }} />);
-  fireEvent.click(screen.getByRole("button", { name: "Qurishni boshlash" }));
-  const redo = () => screen.getByRole("button", { name: "Bekor qilingan qadamni qaytarish" });
+  start();
+  goToLevel(2, "Tayanchli ko‘prik");
+  const redo = () => screen.getByRole("button", { name: "Qaytarish" });
   expect(redo()).toBeDisabled();
-  fireEvent.click(screen.getByRole("button", { name: "Nuqta A" }));
-  fireEvent.click(screen.getByRole("button", { name: "Nuqta B" }));
-  fireEvent.click(screen.getByRole("button", { name: "Ortga qaytarish" }));
-  expect(screen.getByLabelText("Material sarfi")).toHaveTextContent("0 / 80");
+  node("A");
+  node("B");
+  fireEvent.click(undo());
+  expect(undo()).toBeDisabled();
   expect(redo()).toBeEnabled();
   fireEvent.click(redo());
-  expect(screen.getByLabelText("Material sarfi")).toHaveTextContent("14 / 80");
   expect(redo()).toBeDisabled();
-  fireEvent.click(screen.getByRole("button", { name: "Ortga qaytarish" }));
+  expect(undo()).toBeEnabled();
+  fireEvent.click(undo());
   fireEvent.keyDown(screen.getByRole("main"), { key: "y", ctrlKey: true });
-  expect(screen.getByLabelText("Material sarfi")).toHaveTextContent("14 / 80");
+  expect(undo()).toBeEnabled();
 });

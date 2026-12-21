@@ -1,5 +1,7 @@
 import { img, svg, sizeOf } from "../assets/design/index.js";
 import { toStage, UNITS, WATER_LEVEL, visibleStage } from "./view.js";
+import { ROAD, steelGirder, timberDeck } from "./bridgeArt.js";
+import { TRUCK, truckMotion } from "./truckMotion.js";
 
 // Layered 2D illustration of the bridge site, built from the design pack: backdrop plate, water,
 // cliff slabs, vegetation and props, the road, the bridge beams, the truck and particles. It keeps
@@ -8,8 +10,6 @@ import { toStage, UNITS, WATER_LEVEL, visibleStage } from "./view.js";
 const SLAB = 0.62; // stage pixels per cliff-sprite pixel
 // Where the road meets the cliff lip, in cliff-sprite pixels.
 const LIP = { left: { x: 1384, y: 92 }, right: { x: 10, y: 96 } };
-const ROAD = { up: 38, down: 2 }; // road band relative to the anchor's stage y
-const TRUCK_WIDTH = 176;
 const WORLD = 35 * UNITS; // stage pixels per old "world unit" (kept for the collapse tuning)
 
 const hash = (text) => {
@@ -42,7 +42,7 @@ function sprite(parent, name, { x, base, w, h, flip = false, className = "" }) {
   return element;
 }
 
-// Pooled 2D particles (dust, smoke, splashes) drawn on a screen-space canvas in stage coordinates.
+// Pooled 2D particles (dust and splashes) drawn on a screen-space canvas in stage coordinates.
 function createParticles(canvas, max = 220) {
   const g = canvas.getContext("2d"); // null where there is no canvas (tests): particles then stay invisible
   const items = Array.from({ length: max }, () => ({ life: 0, max: 1, x: 0, y: 0, vx: 0, vy: 0, size: 4, color: "#fff", gravity: 0, grow: false }));
@@ -161,7 +161,7 @@ export function createScene(host, level) {
     put("bush", 170, back + 14, { w: 112 });
     put("bush", 760, back + 12, { w: 130 });
     // Props on the road edge.
-    if (side === "l") put("sign", 214, anchor.y - ROAD.up + 6, { h: 92, mirror: false });
+    if (side === "l") put("sign", 251, anchor.y - ROAD.up + 6, { h: 92, mirror: false, className: "sc-sign" });
     else put("flag", 74, anchor.y - ROAD.up + 6, { h: 140, mirror: false, className: "sc-flag" });
     // Front strip of grass: flowers and stones between the road and the cliff lip.
     put("flowers", 330, anchor.y + 40, { w: 62 });
@@ -186,6 +186,9 @@ export function createScene(host, level) {
       width: `${length}px`,
       height: `${ROAD.up + ROAD.down}px`,
     });
+    make(g, "div", "sc-abutment", {
+      left: `${anchor.x - (side === "l" ? 51 : 9)}px`, top: `${anchor.y + ROAD.down}px`,
+    });
     return g;
   }
   bank("l", A, slabL, topL);
@@ -196,12 +199,13 @@ export function createScene(host, level) {
 
   // ---- Bridge beams, truck, particles ----
   const beams = make(stage, "div", "sc-layer sc-beams");
-  const truckSize = sizeOf("truck");
-  const truckHeight = (TRUCK_WIDTH * truckSize.h) / truckSize.w;
-  const truck = make(stage, "img", "sc-truck", { left: `${-TRUCK_WIDTH / 2}px`, top: `${-truckHeight}px`, width: `${TRUCK_WIDTH}px`, height: `${truckHeight}px` });
-  truck.src = img("truck");
-  truck.alt = "";
-  truck.draggable = false;
+  const truck = make(stage, "div", "sc-truck");
+  const body = make(truck, "img", "sc-body");
+  body.src = img("truck");
+  body.alt = "";
+  const wheels = TRUCK.hubs.map(x => make(truck, "div", "sc-wheel", {
+    left: `${x - TRUCK.radius}px`,
+  }));
   const canvas = make(root, "canvas", "sc-fx");
   const particles = createParticles(canvas);
   // Foreground plants in the screen corners (a little parallax the other way).
@@ -222,9 +226,6 @@ export function createScene(host, level) {
     edgeNodes = new Map(),
     knownEdges = null,
     shake = 0,
-    elapsed = 0,
-    previousPose = null,
-    smokeClock = 0,
     wasBroken = false;
   const splashed = new Set();
 
@@ -234,7 +235,9 @@ export function createScene(host, level) {
     const vis = visibleStage(view);
     stage.style.transform = `translate(${view.ox}px, ${view.oy}px) scale(${view.k})`;
     // Backdrop plate: wide enough for any screen, bottom edge on the horizon.
-    const plateW = Math.max(1700, (vis.right - vis.left) * 1.08 + 120);
+    const skyHeight = horizon - vis.top;
+    const plateW = Math.max(1700, (vis.right - vis.left) * 1.08 + 120, skyHeight * 3.8);
+    clouds.style.transform = `translateY(${-Math.max(0, skyHeight - 470) * 0.68}px)`;
     const plateH = (plateW * 844 * 0.42) / 1500;
     Object.assign(plate.style, { left: `${800 - plateW / 2}px`, top: `${horizon - plateH}px`, width: `${plateW}px`, height: `${plateH}px` });
     plateImage.style.width = `${plateW}px`;
@@ -262,17 +265,22 @@ export function createScene(host, level) {
         angle = (Math.atan2(b.y - a.y, b.x - a.x) * 180) / Math.PI;
       const road = edge.type === "road";
       const wrapper = make(beams, "div", `sc-edge sc-edge-${edge.type}`);
+      const span = Math.abs(b.x - a.x);
+      const deck = road ? timberDeck(span, level.difficulty === 1) : null;
+      const width = road ? span + 1 : length + 26;
       const beam = make(wrapper, "img", `sc-beam ${selectedId === edge.id ? "is-selected" : ""} ${fresh.some((e) => e.id === edge.id) ? "is-new" : ""}`, {
-        width: `${length + 10}px`,
-        height: `${road ? 24 : 26}px`,
-        left: `${-(length + 10) / 2}px`,
-        top: `${road ? -12 : -13}px`,
+        width: `${width}px`,
+        height: `${road ? deck.height : 26}px`,
+        left: `${-width / 2}px`,
+        top: `${road ? -ROAD.up : -13}px`,
       });
-      beam.src = svg(road ? "timber-beam-vector" : "steel-beam-vector");
+      beam.src = road ? deck.src : steelGirder(width);
       beam.alt = "";
       beam.draggable = false;
       const mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
-      edgeNodes.set(edge.id, { wrapper, mid, angle, seed: hash(edge.id), a, b });
+      edgeNodes.set(edge.id, { wrapper, mid, seed: hash(edge.id),
+        projection: road ? `skewY(${Math.atan((b.y - a.y) / (b.x - a.x))}rad)` : `rotate(${angle}deg)`,
+      });
       if (fresh.some((e) => e.id === edge.id))
         for (const end of [a, b]) particles.emit(end, { count: 9, color: "#f3d9a8", speed: 46, up: 1.1, spread: 1.2, life: 0.55, size: 5 });
     }
@@ -286,26 +294,18 @@ export function createScene(host, level) {
 
   function render(frame, dt = 0) {
     if (!view) return;
-    elapsed += dt;
     const moving = frame.phase === "building" || frame.phase === "testing";
     const animate = moving && !frame.reducedMotion;
     root.classList.toggle("is-still", !animate);
-    const pose = frame.pose ?? { x: start.x - 48, y: start.y, angle: 0 };
-    const p = toStage(pose);
+    const p = truckMotion(A, E, view, frame.run, frame.run ? frame.progress : 0);
     const failure = frame.broken ? frame.collapseSeconds : 0;
     const drop = failure * failure * 7 * WORLD;
-    const travelled = previousPose ? Math.hypot(p.x - previousPose.x, p.y - previousPose.y) : 0;
-    const bob = animate && frame.phase === "testing" && travelled > 0.02 && !frame.broken ? Math.sin(elapsed * 24) * 1.4 : 0;
-    const truckY = p.y - 8 + drop + bob;
-    truck.style.transform = `translate(${p.x}px, ${truckY}px) rotate(${pose.angle + failure * 43}deg)`;
-    if (previousPose && animate && frame.phase === "testing") {
-      smokeClock += dt;
-      if (travelled > 0.02 && !frame.broken && smokeClock > 0.08) {
-        smokeClock = 0;
-        particles.emit({ x: p.x - TRUCK_WIDTH * 0.42, y: p.y - 30 }, { count: 1, color: "#eceaf4", speed: 14, up: 1.1, spread: 0.5, gravity: -20, life: 0.8, size: 5, grow: true });
-      }
-    }
-    previousPose = p;
+    const truckY = p.y + drop;
+    const truckX = p.x + failure * 85;
+    truck.style.transform = `translate(${truckX}px, ${truckY}px) rotate(${p.angle + failure * 0.95}rad) scale(${p.scale}) translate(-239px, -306px)`;
+    body.style.transform = `translateY(${animate ? p.suspension * 3 : 0}px)`;
+    for (const wheel of wheels) wheel.style.transform = `rotate(${p.spin}rad)`;
+    truck.classList.toggle("is-falling", !!frame.broken);
     if (frame.broken && !wasBroken) {
       shake = frame.reducedMotion ? 0 : 0.34;
       splashed.clear();
@@ -328,11 +328,11 @@ export function createScene(host, level) {
           if (!frame.reducedMotion) shake = Math.max(shake, 0.13);
         }
       }
-      e.wrapper.style.transform = `translate(${e.mid.x + dx}px, ${e.mid.y + dy}px) rotate(${e.angle - (swing * 180) / Math.PI}deg)`;
+      e.wrapper.style.transform = `translate(${e.mid.x + dx}px, ${e.mid.y + dy}px) rotate(${-swing}rad) ${e.projection}`;
       if (dy > 0) collapsed.push(id);
     });
     if (frame.broken && truckY > waterY - 14) {
-      splash("truck", { x: p.x }, 1.3);
+      splash("truck", { x: truckX }, 1.3);
       if (!frame.reducedMotion) shake = Math.max(shake, 0.2);
     }
 
@@ -342,12 +342,12 @@ export function createScene(host, level) {
     const jx = (Math.random() - 0.5) * jitter * view.k,
       jy = (Math.random() - 0.5) * jitter * view.k;
     stage.style.transform = `translate(${view.ox + jx}px, ${view.oy + jy}px) scale(${view.k})`;
-    particles.draw(view, view.width, view.height, dpr);
+    if (!frame.reducedMotion) particles.draw(view, view.width, view.height, dpr);
 
     // Diagnostics let browser QA verify real motion on screen (level coordinates, like the engine).
     host.dataset.collapsedEdges = JSON.stringify(collapsed);
-    host.dataset.vehicleX = String(pose.x);
-    host.dataset.vehicleY = String(pose.y);
+    host.dataset.vehicleX = String((truckX - 800) / UNITS + 400);
+    host.dataset.vehicleY = String((truckY + p.radius - ROAD.contact - 455) / UNITS + 300);
   }
 
   function dispose() {

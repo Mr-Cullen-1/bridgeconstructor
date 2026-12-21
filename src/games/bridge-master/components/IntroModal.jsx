@@ -2,13 +2,13 @@ import { useLayoutEffect, useRef, useState } from "react";
 import Modal from "./Modal.jsx";
 import PackIcon from "./PackIcon.jsx";
 import Mascot from "./Mascot.jsx";
-import { img, svg } from "../assets/design/index.js";
-import { levelText } from "../i18n/index.js";
+import Hand from "./Hand.jsx";
+import { img } from "../assets/design/index.js";
 
-// The dialog is drawn at a fixed design size and scaled to fit the screen, so it never scrolls:
-// wide (landscape) 1280 x 835, tall (portrait) 520 x 940, short (landscape phones) 1000 x 430.
-const DESIGN = { wide: [1280, 835], tall: [520, 940], short: [1000, 430] };
-const MARGIN = 24;
+// The first screen for grades 1-2: the title, one line, three pictures and one big button. The screen is
+// drawn at a fixed design size (wide 1600 x 900 or tall 340 x 600) and scaled to fit, so it never scrolls
+// and looks the same on every device; the picture behind it fills the rest of the screen.
+const DESIGN = { wide: [1600, 900], tall: [340, 600] };
 
 function useFit(sectionRef) {
   const [fit, setFit] = useState({ layout: "wide", scale: 1 });
@@ -19,9 +19,9 @@ function useFit(sectionRef) {
       const w = backdrop.clientWidth,
         h = backdrop.clientHeight;
       if (!w || !h) return;
-      const layout = h < 500 ? "short" : w / h < 1.05 ? "tall" : "wide";
+      const layout = w / h < 1.05 ? "tall" : "wide";
       const [dw, dh] = DESIGN[layout];
-      const scale = Math.max(0.2, Math.min(1, (w - MARGIN) / dw, (h - MARGIN) / dh));
+      const scale = Math.max(0.12, Math.min(w / dw, h / dh));
       setFit((prev) => (prev.layout === layout && Math.abs(prev.scale - scale) < 0.001 ? prev : { layout, scale }));
     };
     measure();
@@ -33,159 +33,89 @@ function useFit(sectionRef) {
   return fit;
 }
 
-// The banner: a crop of the pack's backdrop with the truck, the robot, the flag and a bridge on it.
-function Hero({ hello }) {
+const Planks = ({ count = 4 }) => (
+  <span className="ki-planks" aria-hidden="true">
+    {Array.from({ length: count }, (_, i) => (
+      <i key={i} />
+    ))}
+  </span>
+);
+
+// Each picture is drawn in a 260 x 128 box (`ki-art-in`); portrait screens shrink the whole box.
+function StepArt({ index }) {
+  let picture;
+  if (index === 0)
+    picture = (
+      <>
+        <svg viewBox="0 0 260 128" width="260" height="128" focusable="false">
+          <path d="M112 50H190" stroke="#fff" strokeWidth="7" strokeLinecap="round" strokeDasharray="2 14" />
+          <circle cx="84" cy="50" r="25" fill="#ffd335" stroke="#fff6a3" strokeWidth="5" />
+          <circle cx="84" cy="50" r="13" fill="#ffe97a" />
+          <circle cx="214" cy="50" r="22" fill="#ffd335" stroke="#fff6a3" strokeWidth="5" />
+          <path d="M62 18l8 12M84 10v16M106 18l-8 12" stroke="#ffd335" strokeWidth="5" strokeLinecap="round" />
+        </svg>
+        <Hand className="ki-hand" width={58} height={72} />
+      </>
+    );
+  else if (index === 1)
+    picture = (
+      <>
+        <img className="ki-rock ki-rock-l" src={img("rock-large")} alt="" />
+        <img className="ki-rock ki-rock-r" src={img("rock-large")} alt="" />
+        <Planks />
+      </>
+    );
+  else
+    picture = (
+      <>
+        <i className="ki-speed" />
+        <img className="ki-mini-truck" src={img("truck")} alt="" />
+      </>
+    );
   return (
-    <div className="gl-hero" style={{ "--hero": `url("${img("backdrop")}")` }} aria-hidden="true">
-      <img className="gl-hero-truck" src={img("truck")} alt="" />
-      <svg className="gl-hero-bridge" viewBox="0 0 470 180" focusable="false">
-        <g stroke="#b66b24" strokeWidth="8" strokeLinecap="round" fill="none">
-          <path d="M10 165H460M10 165 235 18 460 165M100 165 235 18 370 165M235 18V165" />
-        </g>
-        <g fill="#ffdc3c" stroke="#fff6a3" strokeWidth="3">
-          {[10, 100, 235, 370, 460].map((x) => (
-            <circle key={x} cx={x} cy="165" r="9" />
-          ))}
-          <circle cx="235" cy="18" r="11" />
-        </g>
-      </svg>
-      <span className="gl-hello">{hello}</span>
-      <Mascot pose="wave" className="gl-hero-mascot" />
-      <img className="gl-hero-flag" src={img("flag")} alt="" />
-    </div>
+    <span className={`ki-art ki-art-${["dots", "bridge", "truck"][index]}`} aria-hidden="true">
+      <span className="ki-art-in">{picture}</span>
+    </span>
   );
 }
 
-export default function IntroModal({ t, level, levelIndex, total, levelHint, onStart }) {
-  const first = level.difficulty === 1;
-  const text = levelText(level, t);
-  const { intro } = t;
+export default function IntroModal({ t, onStart }) {
   const sectionRef = useRef(null);
   const { layout, scale } = useFit(sectionRef);
+  const { intro } = t;
   const [word, ...rest] = intro.title.split(" ");
-  const stepIcons = ["connect", "support", "play"];
   return (
     <Modal
       custom
-      title={first ? intro.title : text.title}
-      className={`gl-intro gl-${layout} ${first ? "gl-intro-full" : "gl-intro-level"}`}
-      backdropClassName="gl-backdrop"
+      title={intro.title}
+      className={`ki ki-${layout}`}
+      backdropClassName="ki-backdrop"
+      backdropStyle={{ "--ki-bg": `url("${img("backdrop")}")` }}
       style={{ "--fit": scale }}
       sectionRef={sectionRef}
     >
-      <Hero hello={intro.hello} />
-      <div className="gl-body">
-        <div className="gl-main">
-          {!first && (
-            <span className="gl-badge">
-              <PackIcon name="star" size={28} />
-              {intro.levelBadge(levelIndex + 1, total)}
-            </span>
-          )}
-          <h2>
-            {first ? (
-              <>
-                {word} <em>{rest.join(" ")}</em>
-              </>
-            ) : (
-              text.title
-            )}
-          </h2>
-          <p className="gl-lead">{first ? intro.lead : text.subtitle}</p>
-          {first ? (
-            <>
-              <ul className="gl-facts">
-                {intro.facts.map((fact, i) => (
-                  <li key={fact.label}>
-                    {i === 0 && <PackIcon name="layers" size={26} />}
-                    {i === 1 && <PackIcon name="trophy" size={26} />}
-                    {i === 2 && <PackIcon name="infinity" size={26} />}
-                    {i === 2 ? "" : <b>{fact.value}</b>}
-                    {fact.label}
-                  </li>
-                ))}
-              </ul>
-              <div className="gl-tips">
-                <p className="gl-math">
-                  <PackIcon name="bulb" size={36} />
-                  {intro.mathLine}
-                </p>
-              </div>
-            </>
-          ) : (
-            levelHint && (
-              <div className="gl-tip">
-                <PackIcon name="bulb" size={36} />
-                <div>
-                  <b>{intro.tip}</b>
-                  <p>{levelHint}</p>
-                </div>
-              </div>
-            )
-          )}
-        </div>
-        <div className="gl-side">
-          {first ? (
-            <>
-              <h3 className="gl-how">
-                <img src={svg("sparkle")} alt="" />
-                {intro.howTitle}
-              </h3>
-              <ol className="gl-steps">
-                {intro.steps.map((step, i) => (
-                  <li key={step.title} className={`gl-step gl-step-${i}`}>
-                    <span className="gl-step-icon">
-                      <PackIcon name={stepIcons[i]} size={42} />
-                    </span>
-                    <span className="gl-step-copy">
-                      <b>{step.title}</b>
-                      <small>{step.text}</small>
-                    </span>
-                    <em aria-hidden="true">{i + 1}</em>
-                  </li>
-                ))}
-              </ol>
-            </>
-          ) : (
-            <>
-              <div className="gl-tiles">
-                <div>
-                  <span className="gl-tile-icon">
-                    <img src={img("logs")} alt="" width="38" />
-                  </span>
-                  <small>{intro.budget}</small>
-                  <b>{level.budget}</b>
-                </div>
-                <div>
-                  <span className="gl-tile-icon gl-tile-star">
-                    <PackIcon name="star" size={34} />
-                  </span>
-                  <small>{intro.starGoal}</small>
-                  <b>≤ {level.parBudget}</b>
-                </div>
-              </div>
-              <ul className="gl-tools">
-                {["road", "support"].map((type) => (
-                  <li key={type}>
-                    <PackIcon name={type} size={28} />
-                    <b>{t[type]}</b>
-                    <small>{t.toolDescriptions[type]}</small>
-                  </li>
-                ))}
-              </ul>
-            </>
-          )}
-        </div>
+      <h2 className="ki-title">
+        <span>{word}</span> <em>{rest.join(" ")}</em>
+      </h2>
+      <p className="ki-lead">{intro.lead}</p>
+      <div className="ki-scene" aria-hidden="true">
+        <img className="ki-truck" src={img("truck")} alt="" />
+        <Planks />
+        <Mascot pose="wave" className="ki-mascot" />
+        <img className="ki-flag" src={img("flag")} alt="" />
       </div>
-      <div className="gl-footer">
-        <img className="gl-rock gl-rock-l" src={img("rock-large")} alt="" />
-        <img className="gl-rock gl-rock-r" src={img("rock-large")} alt="" />
-        <img className="gl-corner gl-corner-l" src={img("grass-tuft")} alt="" />
-        <img className="gl-corner gl-corner-r" src={img("grass-tuft")} alt="" />
-        <button type="button" className="gl-cta" onClick={onStart}>
-          <PackIcon name="play" size={38} />
+      <div className="ki-panel">
+        <ol className="ki-steps">
+          {intro.steps.map((step, i) => (
+            <li key={step.title}>
+              <StepArt index={i} />
+              <b>{step.title}</b>
+            </li>
+          ))}
+        </ol>
+        <button type="button" className="gl-cta ki-cta" onClick={onStart}>
+          <PackIcon name="play" size={64} />
           {t.start}
-          <PackIcon name="arrow-right" size={34} />
         </button>
       </div>
     </Modal>

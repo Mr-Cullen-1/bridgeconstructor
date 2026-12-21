@@ -1,6 +1,6 @@
 import { useEffect, useRef } from "react";
 // `custom` lets a dialog supply its own heading layout; focus trap and dialog semantics stay shared.
-export default function Modal({ title, children, className = "", eyebrow, custom = false, style, backdropClassName = "", sectionRef }) {
+export default function Modal({ title, children, className = "", eyebrow, custom = false, style, backdropClassName = "", backdropStyle, sectionRef }) {
   const ref = useRef(null);
   useEffect(() => {
     const previous = document.activeElement;
@@ -22,7 +22,7 @@ export default function Modal({ title, children, className = "", eyebrow, custom
     }
   }
   return (
-    <div className={`modal-backdrop ${backdropClassName}`}>
+    <div className={`modal-backdrop ${backdropClassName}`} style={backdropStyle}>
       <section
         ref={(node) => {
           ref.current = node;

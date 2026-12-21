@@ -44,12 +44,11 @@ function findPath(edges, start, finish, nodes = []) {
 	}
 	return null;
 }
-// src/games/bridge-master/levels/index.js
-var levels = [
+var kidsLevels = [
 	{
 		id: "bridge-01",
 		title: "Birinchi ko‘prik",
-		subtitle: "Ikki qirg‘oqni bog‘lang",
+		subtitle: "Qirg‘oqlarni ulang",
 		difficulty: 1,
 		budget: 80,
 		parBudget: 56,
@@ -124,8 +123,8 @@ var levels = [
 	},
 	{
 		id: "bridge-02",
-		title: "Tayanch kuchi",
-		subtitle: "Yo‘lga mustahkam tayanch bering",
+		title: "Tayanchli ko‘prik",
+		subtitle: "Ko‘k tayanch qo‘shing",
 		difficulty: 2,
 		budget: 155,
 		parBudget: 135,
@@ -192,8 +191,8 @@ var levels = [
 	},
 	{
 		id: "bridge-03",
-		title: "Uchburchak siri",
-		subtitle: "Uchburchaklar ko‘prikni mustahkamlaydi",
+		title: "Uchburchaklar",
+		subtitle: "Uchburchak ko‘prikni kuchli qiladi",
 		difficulty: 3,
 		budget: 215,
 		parBudget: 185,
@@ -274,8 +273,8 @@ var levels = [
 	},
 	{
 		id: "bridge-04",
-		title: "Oqilona quruvchi",
-		subtitle: "Kamroq material, yaxshiroq yechim",
+		title: "Kam taxta",
+		subtitle: "Taxtani tejang",
 		difficulty: 4,
 		budget: 150,
 		parBudget: 139,
@@ -356,8 +355,8 @@ var levels = [
 	},
 	{
 		id: "bridge-05",
-		title: "Yangi cho‘qqilar",
-		subtitle: "Balandliklar orasida yo‘l toping",
+		title: "Baland qirg‘oq",
+		subtitle: "Yo‘lni tayanch bilan ushlang",
 		difficulty: 5,
 		budget: 205,
 		parBudget: 185,
@@ -1800,7 +1799,7 @@ var levels = [
 			"height": 20
 		}
 	}
-];
+].slice(0, 5);
 // src/games/bridge-master/engine/budget.js
 var calculateEdgeLength = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 var calculateEdgeCost = (level, edge) => Math.ceil(edge.length * level.costPerUnit);
@@ -1936,7 +1935,7 @@ var redo = (history, edges, future = []) => future.length ? {
 	future
 };
 // src/games/bridge-master/engine/stability.js
-var clamp$1 = (n) => Math.max(0, Math.min(1, n));
+var clamp$2 = (n) => Math.max(0, Math.min(1, n));
 var roadPath = (level, edges) => findPath(edges.filter((e) => e.type === "road"), level.startNodeId, level.finishNodeId, level.nodes);
 var connected = (level, edges, id) => level.nodes.some((n) => n.type === "anchor" && findPath(edges, id, n.id, level.nodes));
 var validateRoadContinuity = (level, edges) => roadPath(level, edges) ? {
@@ -2012,7 +2011,7 @@ function metrics(level, edges, path = roadPath(level, edges) ?? []) {
 	const vulnerabilityPenalty = level.supportPolicy === "connected" || !inner.length ? 0 : Math.max(0, ...supports.map((removed) => inner.filter((id) => !connected(level, supports.filter((e) => e.id !== removed.id), id)).length / inner.length));
 	const { wC, wT, wU, wV } = level.stabilityConfig;
 	return {
-		score: Math.round(clamp$1(wC * connectivityScore + wT * triangulationScore - wU * unsupportedSpanPenalty - wV * vulnerabilityPenalty) * 1e6) / 1e6,
+		score: Math.round(clamp$2(wC * connectivityScore + wT * triangulationScore - wU * unsupportedSpanPenalty - wV * vulnerabilityPenalty) * 1e6) / 1e6,
 		connectivityScore,
 		triangulationScore,
 		unsupportedSpanPenalty,
@@ -2084,6 +2083,9 @@ function evaluateGraph(level, graph) {
 		weakEdgeId: stability.weakEdgeId,
 		collapseEdgeIds: failed ? stability.unstableEdgeIds.length ? stability.unstableEdgeIds : [stability.weakEdgeId].filter(Boolean) : []
 	};
+}
+function getSimulationOutcome(level, edges) {
+	return evaluateGraph(level, normalizeGraph(level, edges));
 }
 var getVehiclePath = (level, edges) => (findPath(edges.filter((e) => e.type === "road"), level.startNodeId, level.finishNodeId, level.nodes) ?? []).map((id) => getNodeById(level.nodes, id));
 function getPartialVehiclePath(level, edges) {
@@ -2180,7 +2182,8 @@ var initialState = (level, sessionId, classLevel = 5) => ({
 	activeMs: 0,
 	run: null,
 	runId: 0,
-	result: null
+	result: null,
+	lastFailure: null
 });
 var buildingActions = /* @__PURE__ */ new Set([
 	"SELECT_NODE",
@@ -2302,6 +2305,7 @@ function gameReducer(state, action) {
 			return {
 				...state,
 				phase: "testing",
+				lastFailure: null,
 				attempts: state.attempts + 1,
 				run,
 				runId: state.runId + 1,
@@ -2338,7 +2342,11 @@ function gameReducer(state, action) {
 			phase: "building",
 			run: null,
 			result: null,
-			message: null
+			message: null,
+			lastFailure: state.run ? {
+				reasonCode: state.run.outcome.reasonCode,
+				weakEdgeId: state.run.outcome.weakEdgeId
+			} : null
 		} : state;
 		case "PAUSE": return ["building", "testing"].includes(state.phase) ? {
 			...state,
@@ -2881,367 +2889,1081 @@ function useAttemptReporting(state, { onAttemptStart, onAttemptEnd }) {
 		enabled
 	};
 }
-// src/games/bridge-master/onboarding/steps.js
-var node = (id) => `node-${id}`;
-var nodes = (ids) => ids.map(node);
+// src/games/bridge-master/onboarding/guide.js
 var pairsOf = (ids) => ids.slice(1).map((id, i) => [ids[i], id]);
-var has = (state, [a, b]) => state.playerEdges.some((e) => e.id === getEdgeKey(a, b));
-var hasAll = (state, pairs) => pairs.every((pair) => has(state, pair));
-var lines = (pairs, type) => pairs.map(([from, to]) => ({
-	from,
-	to,
-	type
-}));
-var supportMode = ({ state }) => state.activeEdgeType === "support";
-var testStep = {
-	id: "test",
-	kind: "action",
-	targets: ["test"],
-	hand: "tap",
-	delay: 0,
-	done: ({ state }) => state.phase !== "building"
-};
-var toolStep = {
-	id: "tool",
-	kind: "action",
-	targets: ["tool-support"],
-	hand: "tap",
-	delay: 350,
-	done: supportMode
-};
-var needsSupportTool = { back: ({ state }) => state.activeEdgeType !== "support" };
-function firstBridge(level) {
-	const road = level.roadNodeIds;
-	const [first, second] = road;
-	return [
-		{
-			id: "goal",
-			kind: "info",
-			targets: [node(first), node(road.at(-1))]
-		},
-		{
-			id: "level",
-			kind: "info",
-			targets: ["level"]
-		},
-		{
-			id: "budget",
-			kind: "info",
-			targets: ["budget"]
-		},
-		{
-			id: "tools",
-			kind: "info",
-			targets: ["materials"]
-		},
-		{
-			id: "pickFirst",
-			kind: "action",
-			targets: [node(first)],
-			hand: "tap",
-			delay: 200,
-			done: ({ state }) => state.selectedNodeId === first || state.playerEdges.length > 0
-		},
-		{
-			id: "pickSecond",
-			kind: "action",
-			targets: [node(second)],
-			ghost: lines([[first, second]], "road"),
-			hand: "tap",
-			delay: 800,
-			done: ({ state }) => state.playerEdges.length > 0,
-			back: ({ state }) => state.playerEdges.length === 0 && state.selectedNodeId !== first
-		},
-		{
-			id: "edit",
-			kind: "info",
-			targets: ["edit"]
-		},
-		{
-			id: "road",
-			kind: "action",
-			targets: nodes(road),
-			ghost: lines(pairsOf(road).slice(1), "road"),
-			hand: "drag",
-			delay: 700,
-			done: ({ roadReady }) => roadReady
-		},
-		{
-			id: "controls",
-			kind: "info",
-			targets: ["controls"]
-		},
-		testStep
-	];
-}
-function supportsIntro() {
-	const roads = [["a", "b"], ["b", "e"]];
-	const ropes = [
-		["a", "f"],
-		["b", "f"],
-		["e", "f"]
-	];
-	return [
-		{
-			id: "new",
-			kind: "info",
-			targets: [node("f")]
-		},
-		{
-			id: "road",
-			kind: "action",
-			targets: nodes([
-				"a",
-				"b",
-				"e"
-			]),
-			ghost: lines(roads, "road"),
-			hand: "drag",
-			delay: 600,
-			done: ({ state }) => hasAll(state, roads)
-		},
-		toolStep,
-		{
-			id: "supports",
-			kind: "action",
-			targets: nodes([
-				"a",
-				"b",
-				"e",
-				"f"
-			]),
-			ghost: lines(ropes, "support"),
-			hand: "drag",
-			delay: 700,
-			done: ({ state }) => hasAll(state, ropes),
-			...needsSupportTool
-		},
-		{
-			id: "triangles",
-			kind: "info",
-			targets: nodes([
-				"a",
-				"b",
-				"e",
-				"f"
-			]),
-			shapes: [[
-				"a",
-				"b",
-				"f"
-			], [
-				"b",
-				"e",
-				"f"
-			]]
-		},
-		testStep
-	];
-}
-function triangleSecret(level) {
-	const road = level.roadNodeIds;
-	const roads = pairsOf(road);
-	const ropes = road.map((id) => [id, "f"]);
-	return [
-		{
-			id: "idea",
-			kind: "info",
-			targets: [...nodes(road), node("f")]
-		},
-		{
-			id: "road",
-			kind: "action",
-			targets: nodes(road),
-			ghost: lines(roads, "road"),
-			hand: "drag",
-			delay: 600,
-			done: ({ roadReady }) => roadReady
-		},
-		toolStep,
-		{
-			id: "fan",
-			kind: "action",
-			targets: [...nodes(road), node("f")],
-			ghost: lines(ropes, "support"),
-			hand: "drag",
-			delay: 700,
-			done: ({ state }) => hasAll(state, ropes),
-			...needsSupportTool
-		},
-		{
-			id: "triangles",
-			kind: "info",
-			targets: [...nodes(road), node("f")],
-			shapes: roads.map(([a, b]) => [
-				a,
-				b,
-				"f"
-			])
-		},
-		{
-			id: "star",
-			kind: "info",
-			targets: ["budget"]
-		},
-		testStep
-	];
-}
-function skipNodes() {
-	const roads = [["a", "c"], ["c", "e"]];
-	return [{
-		id: "skip",
-		kind: "info",
-		targets: nodes(["b", "d"])
-	}, {
-		id: "road",
-		kind: "action",
-		targets: nodes([
-			"a",
-			"c",
-			"e"
-		]),
-		ghost: lines(roads, "road"),
-		hand: "drag",
-		delay: 600,
-		done: ({ state }) => hasAll(state, roads)
-	}];
-}
-var note = (targets) => () => [{
-	id: "news",
-	kind: "info",
-	targets: nodes(targets)
-}];
-var lesson = (build, fresh = false) => Object.assign(build, { fresh });
-var LESSONS = {
-	"bridge-01": lesson(firstBridge),
-	"bridge-02": lesson(supportsIntro),
-	"bridge-03": lesson(triangleSecret),
-	"bridge-04": lesson(skipNodes, true),
-	"bridge-07": lesson(note(["f"]), true),
-	"bridge-10": lesson(note(["f", "g"]), true),
-	"bridge-12": lesson(note([
-		"a",
-		"b",
-		"d",
-		"e"
-	]), true),
-	"bridge-17": lesson(note([
-		"a",
-		"f",
-		"e",
-		"h"
-	]), true)
+var PLANS = {
+	"bridge-01": (level) => ({
+		roads: pairsOf(level.roadNodeIds),
+		supports: []
+	}),
+	"bridge-02": () => ({
+		roads: [["a", "b"], ["b", "e"]],
+		supports: [
+			["f", "a"],
+			["f", "b"],
+			["f", "e"]
+		]
+	}),
+	"bridge-03": (level) => ({
+		roads: pairsOf(level.roadNodeIds),
+		supports: level.roadNodeIds.map((id) => ["f", id])
+	})
 };
 function lessonFor(level) {
-	const build = LESSONS[level?.id];
+	const build = PLANS[level?.id];
 	if (!build) return null;
-	const steps = build(level);
+	const plan = build(level);
 	const ids = new Set(level.nodes.map((n) => n.id));
-	const known = (id) => ids.has(id);
-	return steps.every((s) => s.targets.every((t) => !t.startsWith("node-") || known(t.slice(5))) && (s.ghost ?? []).every((g) => known(g.from) && known(g.to)) && (s.shapes ?? []).every((shape) => shape.every(known))) ? {
+	return [...plan.roads, ...plan.supports].every((pair) => pair.every((id) => ids.has(id))) ? {
 		id: level.id,
-		fresh: build.fresh,
-		steps
+		...plan
 	} : null;
 }
-var tourIsOver = (phase) => [
-	"testing",
-	"success",
-	"failed"
-].includes(phase);
-// src/games/bridge-master/hooks/useOnboarding.js
-var seenInPage = /* @__PURE__ */ new Set();
-var isSeen = (seen, id) => seen.has("*") || seen.has(id);
-function useOnboarding({ lesson, enabled, seen: hostSeen = [], ctx, onFinish }) {
-	const [finished, setFinished] = useState(() => new Set(seenInPage));
-	const [pos, setPos] = useState({
-		id: null,
-		index: 0
-	});
-	const running = Boolean(enabled && lesson && !isSeen(finished, lesson.id) && !isSeen(new Set(hostSeen), lesson.id));
-	const index = running && pos.id === lesson.id ? pos.index : 0;
-	const steps = lesson?.steps ?? [];
-	const step = running ? steps[index] : null;
-	const phase = ctx.state.phase;
-	const done = Boolean(step?.kind === "action" && step.done(ctx));
-	const stepBack = Boolean(step?.back?.(ctx)) && index > 0;
-	const over = running && tourIsOver(phase);
-	const finish = (id = lesson.id) => {
-		seenInPage.add(id);
-		setFinished(new Set(seenInPage));
-		onFinish?.(id);
+var has = (edges, [a, b], type) => edges.some((e) => e.id === getEdgeKey(a, b) && (!type || e.type === type));
+var none = {
+	handTarget: null,
+	cueNodeId: null,
+	ghost: [],
+	marks: [],
+	warnEdge: null
+};
+function pressPair(pair, selected, type, key) {
+	const [a, b] = pair;
+	if (selected === a || selected === b) {
+		const other = selected === a ? b : a;
+		return {
+			...none,
+			say: ["pressNext", other],
+			handTarget: `node-${other}`,
+			cueNodeId: other,
+			ghost: [{
+				from: selected,
+				to: other,
+				type
+			}]
+		};
+	}
+	if (selected) return {
+		...none,
+		say: ["wrongDot", selected],
+		handTarget: `node-${selected}`
 	};
-	const go = (to) => setPos({
-		id: lesson.id,
-		index: to
-	});
-	const next = () => index + 1 >= steps.length ? finish() : go(index + 1);
-	useEffect(() => {
-		if (!running) return;
-		if (over) {
-			const id = setTimeout(() => finish(), 0);
-			return () => clearTimeout(id);
-		}
-		if (stepBack) {
-			const id = setTimeout(() => go(index - 1), 0);
-			return () => clearTimeout(id);
-		}
-		if (done) {
-			const id = setTimeout(next, step.delay ?? 400);
-			return () => clearTimeout(id);
-		}
-	}, [
-		running,
-		over,
-		stepBack,
-		done,
-		index,
-		lesson?.id
-	]);
 	return {
-		running,
-		step,
-		index,
-		total: steps.length,
-		next,
-		skip: () => finish("*")
+		...none,
+		say: key ?? ["pressDot", a],
+		handTarget: `node-${a}`,
+		cueNodeId: a
 	};
 }
-// src/games/bridge-master/onboarding/placement.js
-function placeCard(hole, size, view, { gap = 16, margin = 12 } = {}) {
-	const clampX = (x) => Math.max(margin, Math.min(x, view.w - size.w - margin));
-	const clampY = (y) => Math.max(margin, Math.min(y, view.h - size.h - margin));
-	if (!hole) return {
-		left: clampX((view.w - size.w) / 2),
-		top: clampY((view.h - size.h) / 2),
-		side: "center",
-		arrow: 0
+function getGuide({ level, edges, selectedNodeId = null, selectedEdgeId = null, activeEdgeType = "road", afterFailure = null }) {
+	const outcome = getSimulationOutcome(level, edges);
+	const ready = outcome.valid && outcome.status === "completed";
+	const player = edges.filter((e) => e.isPlayerBuilt);
+	const plan = lessonFor(level);
+	const roadDone = Boolean(findPath(edges.filter((e) => e.type === "road"), level.startNodeId, level.finishNodeId, level.nodes));
+	if (selectedEdgeId) return {
+		...none,
+		kind: "edge",
+		say: ["pieceSelected"]
 	};
-	const below = view.h - (hole.y + hole.h) - margin;
-	const above = hole.y - margin;
-	const need = size.h + gap;
-	const left = clampX(hole.x + hole.w / 2 - size.w / 2);
-	const arrow = Math.max(22, Math.min(size.w - 22, hole.x + hole.w / 2 - left));
-	const sides = below >= above ? ["bottom", "top"] : ["top", "bottom"];
-	for (const side of sides) if ((side === "bottom" ? below : above) >= need) return {
-		left,
-		top: side === "bottom" ? hole.y + hole.h + gap : hole.y - gap - size.h,
-		side: side === "bottom" ? "below" : "above",
-		arrow
+	if (ready) return {
+		...none,
+		kind: "ready",
+		say: ["ready"],
+		handTarget: "test"
 	};
-	const right = view.w - (hole.x + hole.w) - margin;
-	const leftRoom = hole.x - margin;
-	if (Math.max(right, leftRoom) >= size.w + gap) return {
-		left: right >= leftRoom ? hole.x + hole.w + gap : hole.x - gap - size.w,
-		top: clampY(hole.y + hole.h / 2 - size.h / 2),
-		side: "beside",
-		arrow: 0
+	if (!roadDone) {
+		if (activeEdgeType === "support") return {
+			...none,
+			kind: "road-tool",
+			say: ["roadTool"],
+			handTarget: "tool-road"
+		};
+		if (plan) {
+			const pair = plan.roads.find((p) => !has(edges, p, "road"));
+			if (pair) return {
+				...pressPair(pair, selectedNodeId, "road", !player.length && pair === plan.roads[0] ? [level.id === "bridge-01" ? "firstDot" : "roadFirst"] : void 0),
+				kind: "road"
+			};
+		}
+		if (selectedNodeId) return {
+			...none,
+			kind: "road-more",
+			say: ["chooseNext"],
+			cueNodeId: null
+		};
+		if (afterFailure) {
+			const last = level.roadNodeIds.filter((id) => findPath(edges.filter((e) => e.type === "road"), level.startNodeId, id, level.nodes)).at(-1) ?? level.startNodeId;
+			return {
+				...none,
+				kind: "road-more",
+				say: ["gapHere"],
+				cueNodeId: last,
+				marks: [last]
+			};
+		}
+		return {
+			...none,
+			kind: "road-more",
+			say: [player.length ? "roadMore" : "roadFirst"]
+		};
+	}
+	const weakPair = afterFailure && outcome.weakEdgeId ? JSON.parse(outcome.weakEdgeId) : null;
+	const warnEdge = weakPair ?? null;
+	if (plan?.supports.length) {
+		const pair = plan.supports.find((p) => !has(edges, p, "support"));
+		const builtSupports = plan.supports.filter((p) => has(edges, p, "support")).length;
+		if (pair) {
+			if (activeEdgeType !== "support") return {
+				...none,
+				kind: "support-tool",
+				say: ["supportTool"],
+				handTarget: "tool-support",
+				warnEdge
+			};
+			const [joint, other] = pair;
+			if (selectedNodeId === joint || selectedNodeId === other) {
+				const to = selectedNodeId === joint ? other : joint;
+				return {
+					...none,
+					kind: "support",
+					say: ["pressNext", to],
+					handTarget: `node-${to}`,
+					cueNodeId: to,
+					ghost: [{
+						from: selectedNodeId,
+						to,
+						type: "support"
+					}],
+					warnEdge
+				};
+			}
+			if (selectedNodeId) return {
+				...none,
+				kind: "support",
+				say: ["wrongDot", selectedNodeId],
+				handTarget: `node-${selectedNodeId}`,
+				warnEdge
+			};
+			return {
+				...none,
+				kind: "support",
+				say: [
+					builtSupports > 0 && builtSupports < plan.supports.length - 1 ? "joinNext" : "joinPair",
+					joint,
+					other
+				],
+				handTarget: `node-${joint}`,
+				cueNodeId: joint,
+				warnEdge
+			};
+		}
+	}
+	const supportEdges = edges.filter((e) => e.type === "support");
+	const anchors = level.nodes.filter((n) => n.type === "anchor").map((n) => n.id);
+	const loose = (findPath(edges.filter((e) => e.type === "road"), level.startNodeId, level.finishNodeId, level.nodes) ?? []).filter((id) => !anchors.some((anchor) => findPath(level.supportPolicy === "braced" ? supportEdges : edges, id, anchor, level.nodes)));
+	if (outcome.reasonCode === "noSupport" || !supportEdges.length) {
+		if (activeEdgeType !== "support") return {
+			...none,
+			kind: "support-tool",
+			say: ["supportTool"],
+			handTarget: plan ? "tool-support" : null
+		};
+		if (selectedNodeId) return {
+			...none,
+			kind: "support-more",
+			say: ["chooseNext"]
+		};
+		if (afterFailure && loose.length) return {
+			...none,
+			kind: "support-more",
+			say: ["supportHere"],
+			cueNodeId: loose[0],
+			marks: loose
+		};
+		return {
+			...none,
+			kind: "support-more",
+			say: ["supportMore"]
+		};
+	}
+	if (selectedNodeId) return {
+		...none,
+		kind: "weak",
+		say: ["chooseNext"],
+		warnEdge
 	};
 	return {
-		left,
-		top: clampY(below >= above ? hole.y + hole.h + gap : hole.y - gap - size.h),
-		side: "overlap",
-		arrow: 0
+		...none,
+		kind: "weak",
+		say: ["weak"],
+		warnEdge,
+		marks: weakPair ?? []
+	};
+}
+// src/games/bridge-master/components/Hand.jsx
+function Hand({ className = "tour-hand-art", width = 46, height = 58 }) {
+	return /* @__PURE__ */ React.createElement("svg", {
+		className,
+		width,
+		height,
+		viewBox: "0 0 46 58",
+		"aria-hidden": "true",
+		focusable: "false"
+	}, /* @__PURE__ */ React.createElement("path", {
+		d: "M16 8a6 6 0 0 1 12 0v18l9.5-2.6a5 5 0 0 1 6 5.3l-1.4 15.6A12 12 0 0 1 30.2 55H23a12 12 0 0 1-9.6-4.8L5.4 39.5a4.6 4.6 0 0 1 7-5.8L16 38Z",
+		fill: "#fff",
+		stroke: "#192258",
+		strokeWidth: "3",
+		strokeLinejoin: "round"
+	}), /* @__PURE__ */ React.createElement("path", {
+		d: "M22 29v6m6-7v6m6-7v5",
+		stroke: "#8c9aca",
+		strokeWidth: "2.2",
+		strokeLinecap: "round"
+	}), /* @__PURE__ */ React.createElement("path", {
+		d: "M16 46Q29 41 43 46L42 54Q31 59 18 55Z",
+		fill: "#396cf4",
+		stroke: "#192258",
+		strokeWidth: "3"
+	}), /* @__PURE__ */ React.createElement("path", {
+		d: "M19 48Q30 45 40 48",
+		fill: "none",
+		stroke: "#b3eaff",
+		strokeWidth: "2.5"
+	}));
+}
+// src/games/bridge-master/components/GuideOverlay.jsx
+var round = Math.round;
+function placeHand(point, side, base, button) {
+	const size = Math.max(1, Math.min(1.6, base.width / 330, base.height / 340));
+	const angles = side === "node" ? [
+		-146,
+		146,
+		180,
+		66,
+		-66
+	] : [
+		-46,
+		-67,
+		-22,
+		0,
+		-104,
+		-146,
+		180
+	];
+	for (let scale = size; scale >= .65; scale -= .1) for (const angle of angles) {
+		const a = angle * Math.PI / 180;
+		const tip = button ? {
+			x: round(Math.min(button.right - base.left - 11, base.width - 26 * scale - 11)),
+			y: round((Math.cos(a) < 0 ? button.top + 5 : button.bottom - 6) - base.top)
+		} : point;
+		if ([-22, 24].every((dx) => [-2, 56].every((dy) => {
+			const x = tip.x + scale * (dx * Math.cos(a) - dy * Math.sin(a));
+			const y = tip.y + scale * (dx * Math.sin(a) + dy * Math.cos(a));
+			return x >= 9 && x <= base.width - 9 && y >= 9 && y <= base.height - 9;
+		}))) return {
+			...tip,
+			side,
+			angle,
+			scale
+		};
+	}
+	return {
+		...point,
+		side,
+		angle: 180,
+		scale: .65
+	};
+}
+function useLayout(rootRef, focus) {
+	const [layout, setLayout] = useState({
+		hand: null,
+		ghost: [],
+		marks: [],
+		warn: null,
+		view: {
+			w: 0,
+			h: 0
+		}
+	});
+	const key = JSON.stringify([
+		focus.handTarget,
+		focus.ghost,
+		focus.marks,
+		focus.warnEdge
+	]);
+	useEffect(() => {
+		let frame;
+		const measure = () => {
+			const root = rootRef.current;
+			if (root) {
+				const base = root.getBoundingClientRect();
+				const core = (id) => {
+					const r = root.querySelector(`[data-tour="node-${id}"] .node-core`)?.getBoundingClientRect();
+					return r && r.width ? {
+						x: round(r.left + r.width / 2 - base.left),
+						y: round(r.top + r.height / 2 - base.top)
+					} : null;
+				};
+				let hand = null;
+				if (focus.handTarget) {
+					const el = root.querySelector(`[data-tour="${focus.handTarget}"]`);
+					if (focus.handTarget.startsWith("node-")) {
+						const p = core(focus.handTarget.slice(5));
+						if (p) hand = placeHand(p, "node", base);
+					} else {
+						const r = el?.getBoundingClientRect();
+						if (r && r.width) hand = placeHand({
+							x: r.left + r.width / 2 - base.left,
+							y: r.top - base.top
+						}, "button", base, r);
+					}
+				}
+				const ghost = focus.ghost.flatMap((g) => {
+					const a = core(g.from), b = core(g.to);
+					return a && b ? [{
+						x1: a.x,
+						y1: a.y,
+						x2: b.x,
+						y2: b.y,
+						type: g.type
+					}] : [];
+				});
+				const marks = focus.marks.map(core).filter(Boolean);
+				let warn = null;
+				if (focus.warnEdge) {
+					const a = core(focus.warnEdge[0]), b = core(focus.warnEdge[1]);
+					if (a && b) warn = {
+						x1: a.x,
+						y1: a.y,
+						x2: b.x,
+						y2: b.y
+					};
+				}
+				const view = {
+					w: round(base.width),
+					h: round(base.height)
+				};
+				const next = JSON.stringify({
+					hand,
+					ghost,
+					marks,
+					warn,
+					view
+				});
+				setLayout((prev) => prev.json === next ? prev : {
+					hand,
+					ghost,
+					marks,
+					warn,
+					view,
+					json: next
+				});
+			}
+			frame = requestAnimationFrame(measure);
+		};
+		frame = requestAnimationFrame(measure);
+		return () => cancelAnimationFrame(frame);
+	}, [rootRef, key]);
+	return layout;
+}
+function GuideOverlay({ rootRef, focus }) {
+	const { hand, ghost, marks, warn, view } = useLayout(rootRef, focus);
+	return /* @__PURE__ */ React.createElement("div", {
+		className: "guide",
+		"aria-hidden": "true",
+		"data-hand": focus.handTarget ?? ""
+	}, (ghost.length > 0 || warn) && /* @__PURE__ */ React.createElement("svg", {
+		className: "guide-art",
+		width: view.w,
+		height: view.h,
+		focusable: "false"
+	}, warn && /* @__PURE__ */ React.createElement("g", { className: "guide-warn" }, /* @__PURE__ */ React.createElement("line", {
+		x1: warn.x1,
+		y1: warn.y1,
+		x2: warn.x2,
+		y2: warn.y2
+	})), ghost.map((l, i) => /* @__PURE__ */ React.createElement("g", {
+		key: i,
+		className: `guide-ghost is-${l.type}`
+	}, /* @__PURE__ */ React.createElement("line", {
+		className: "guide-ghost-shadow",
+		x1: l.x1,
+		y1: l.y1,
+		x2: l.x2,
+		y2: l.y2
+	}), /* @__PURE__ */ React.createElement("line", {
+		className: "guide-ghost-line",
+		x1: l.x1,
+		y1: l.y1,
+		x2: l.x2,
+		y2: l.y2
+	})))), marks.map((m, i) => /* @__PURE__ */ React.createElement("span", {
+		key: i,
+		className: "guide-mark",
+		style: {
+			left: m.x,
+			top: m.y
+		}
+	})), hand && /* @__PURE__ */ React.createElement("div", {
+		key: `${focus.handTarget}`,
+		className: `guide-hand is-${hand.side}`,
+		style: {
+			left: hand.x,
+			top: hand.y
+		}
+	}, /* @__PURE__ */ React.createElement("span", { className: "guide-hand-tip" }), /* @__PURE__ */ React.createElement("span", {
+		className: "guide-hand-turn",
+		style: { transform: `rotate(${hand.angle}deg) scale(${hand.scale})` }
+	}, /* @__PURE__ */ React.createElement(Hand, null))));
+}
+// src/games/bridge-master/i18n/uz.js
+var uz = {
+	collection: "Ko‘prik qurish maydoni",
+	leave: "Orqaga",
+	levelShort: (n) => `${n}-bosqich`,
+	levels: "Bosqichlar",
+	material: "Taxta",
+	materialLabel: "Taxta sarfi",
+	road: "Yo‘l",
+	support: "Tayanch",
+	undo: "Ortga qaytarish",
+	remove: "Tanlangan bo‘lakni o‘chirish",
+	redo: "Qaytarish",
+	test: "Yurgizing",
+	pause: "Tanaffus",
+	resume: "Davom etish",
+	soundOn: "Ovozni yoqish",
+	soundOff: "Ovozni o‘chirish",
+	start: "Boshlash",
+	next: "Keyingisi",
+	replay: "Qaytadan",
+	retry: "Yana urinish",
+	exit: "Chiqish",
+	close: "Yopish",
+	paused: "Dam olamizmi?",
+	pausedBody: "Ko‘prigingiz shu yerda.",
+	success: "Barakalla!",
+	successBody: "Mashina narigi qirg‘oqqa yetdi!",
+	failed: "Hechqisi yo‘q!",
+	failedBody: "Ko‘prik yiqildi. Yana urinib ko‘ring!",
+	allDone: "Siz hamma bosqichlarni tugatdingiz! Barakalla!",
+	failureReasons: {
+		roadGap: "Yo‘lning bir qismi ulanmagan.",
+		noSupport: "Bu yerga tayanch qo‘shing.",
+		weak: "Ko‘prik kuchsiz. Yana tayanch qo‘shing."
+	},
+	levelHints: {
+		"bridge-04": "Taxta kam! Hamma nuqtani ulash shart emas.",
+		"bridge-05": "Yo‘l yuqoriga ketadi. Tayanchlar uni ushlab turadi.",
+		"bridge-06": "Qiyalikdagi yo‘lning ichki nuqtalarini ham yuqori tayanchga ulang.",
+		"bridge-07": "F nuqtasi yo‘lning pastida. Pastdan qurilgan uchburchaklar ham ko‘prikni mustahkamlaydi.",
+		"bridge-08": "Yo‘lning ko‘tarilish va tushish qismlarida uchburchaklar hosil qiling.",
+		"bridge-09": "Eng past yo‘l nuqtasini ham yuqori tayanch bilan bog‘lashni unutmang.",
+		"bridge-10": "F chap yarimga, G o‘ng yarimga yordam beradi. O‘rtadagi nuqta ikkala tayanchni bog‘lay oladi.",
+		"bridge-11": "Tayanchlar bir xil balandlikda bo‘lishi shart emas. Yo‘lning har bir qismini mustahkamlang.",
+		"bridge-12": "A–B va D–E yo‘llari tayyor. Ular materialingizdan olinmaydi; o‘rtani va tayanchlarni quring.",
+		"bridge-13": "Ikki pastki tayanch bilan ko‘prikning chap va o‘ng yarmini bog‘lang.",
+		"bridge-14": "Uzun kesmalar cheklangan. Qo‘shni yo‘l nuqtalari va yaqin tayanchlardan foydalaning.",
+		"bridge-15": "Chetdagi tayanchlar qirg‘oqlarni, o‘rtadagi tayanch esa markaziy yo‘lni birlashtiradi.",
+		"bridge-16": "Markaziy G tuguni pastda. Dovon o‘rtasini pastdan, ikki chetini yuqoridan mustahkamlang.",
+		"bridge-17": "A–F va E–H tayanchlari oldindan qurilgan. Qolgan yo‘l nuqtalarini shu tizimga ulang.",
+		"bridge-18": "Har bir yo‘l kesmasini uchburchakka kiriting. Ortiqcha tayanchga material kam.",
+		"bridge-19": "Barcha tugunlarni ishlatish shart emas. B va D ni tashlab, H orqali qisqaroq tayanch tizimini sinang.",
+		"bridge-20": "O‘rganganlaringizni birlashtiring: uch tayanch, to‘liq yo‘l va ortiqcha kesmalarsiz aniq reja."
+	},
+	testing: "Mashina ketdi!",
+	ready: "Tayyormisiz?",
+	chooseLevel: "Bosqichni tanlang",
+	chooseLevelBody: "Xohlagan bosqichni bosing.",
+	previousPage: "Oldingi sahifa",
+	nextPage: "Keyingi sahifa",
+	levelPages: "Bosqich sahifalari",
+	currentLevel: "Shu yerda",
+	exited: "Xayr!",
+	exitBody: "Yana ko‘rishguncha!",
+	back: "O‘yinga qaytish",
+	configError: "Bu bosqichni ochib bo‘lmadi.",
+	node: (id) => `Nuqta ${id.toUpperCase()}`,
+	edge: (a, b) => `Bo‘lak ${a.toUpperCase()}–${b.toUpperCase()}`,
+	levelLabel: (i, title) => `${i}-bosqich: ${title}`,
+	stars: (n) => `${n} yulduz`,
+	messages: {
+		unknownNode: "Bu nuqta yo‘q.",
+		sameNode: "Boshqa nuqtani bosing.",
+		invalidType: "Bunday bo‘lmaydi.",
+		duplicate: "Bu nuqtalar allaqachon ulangan.",
+		roadOnly: "Yo‘l faqat pastdagi nuqtalar orasida bo‘ladi.",
+		zeroLength: "Bunday bo‘lmaydi.",
+		tooLong: "Juda uzoq. Yaqinroq nuqtani tanlang.",
+		budget: "Taxta tugadi! Bitta bo‘lakni o‘chiring.",
+		roadGap: "Yo‘lda teshik bor! Hamma nuqtani ulang.",
+		noSupport: "Ko‘prik yiqiladi! Ko‘k tayanch qo‘shing.",
+		invalidConfig: "Bosqich ochilmadi.",
+		invalidGraph: "Ko‘prikda xato bor."
+	},
+	levelTexts: {},
+	save: {
+		label: "Saqlash holati",
+		start: "Boshlanish",
+		result: "Natija",
+		idle: "Hali saqlanmagan",
+		saving: "Saqlanmoqda…",
+		queued: "Yuborish kutilmoqda",
+		saved: "Saqlandi",
+		error: "Saqlanmadi",
+		retry: "Qayta yuborish",
+		panelTitle: "Saqlash holati",
+		panelBody: "Har bir urinish alohida saqlanadi. Saqlanmaganlarini qayta yuborishingiz mumkin.",
+		pending: (n) => `${n} ta natija saqlanmagan`,
+		outcomes: {
+			success: "Muvaffaqiyatli",
+			failure: "Muvaffaqiyatsiz",
+			aborted: "To‘xtatildi",
+			active: "Davom etmoqda"
+		},
+		attemptRow: (n, level) => `${n}-urinish · ${level}`
+	},
+	intro: {
+		title: "Ko‘prik quramiz!",
+		lead: "Mashinaga yordam bering!",
+		steps: [
+			{ title: "Nuqtalarni ulang" },
+			{ title: "Ko‘prik quring" },
+			{ title: "Mashinani yurgizing" }
+		]
+	},
+	guide: {
+		firstDot: "Sariq nuqtani bosing!",
+		roadFirst: "Avval yo‘lni ulang!",
+		pressDot: (id) => `${id.toUpperCase()} ni bosing!`,
+		pressNext: (id) => `Endi ${id.toUpperCase()} ni bosing!`,
+		wrongDot: (id) => `${id.toUpperCase()} hozir kerak emas. Uni qayta bosing.`,
+		roadTool: "«Yo‘l» tugmasini bosing!",
+		supportTool: "Ko‘k tugmani bosing!",
+		joinPair: (a, b) => `${a.toUpperCase()} va ${b.toUpperCase()} ni ulang!`,
+		joinNext: (a, b) => `Endi ${a.toUpperCase()} va ${b.toUpperCase()} ni ulang!`,
+		ready: "Ko‘prik tayyor!",
+		roadMore: "Yo‘lni oxirigacha ulang!",
+		gapHere: "Yo‘lni shu yerdan davom ettiring!",
+		supportMore: "Ko‘k tugma bilan tayanch qo‘shing!",
+		supportHere: "Bu yerga tayanch qo‘shing!",
+		weak: "Ko‘prik hali kuchsiz. Yana tayanch qo‘shing!",
+		chooseNext: "Endi ikkinchi nuqtani bosing.",
+		pieceSelected: "Bo‘lak tanlandi. O‘chirish uchun savatni bosing.",
+		helpClose: "Maslahatni yopish",
+		helpOpen: "Maslahatni ko‘rsatish",
+		helpLabel: "Robot yordamchi"
+	}
+};
+// src/games/bridge-master/i18n/ru.js
+var ru = {
+	collection: "Место стройки",
+	leave: "Назад",
+	levelShort: (n) => `Уровень ${n}`,
+	levels: "Уровни",
+	material: "Доски",
+	materialLabel: "Расход досок",
+	road: "Дорога",
+	support: "Опора",
+	undo: "Отменить действие",
+	remove: "Убрать выбранную деталь",
+	redo: "Вернуть",
+	test: "Поехали!",
+	pause: "Пауза",
+	resume: "Продолжить",
+	soundOn: "Включить звук",
+	soundOff: "Выключить звук",
+	start: "Начать",
+	next: "Дальше",
+	replay: "Ещё раз",
+	retry: "Ещё попытка",
+	exit: "Выйти",
+	close: "Закрыть",
+	paused: "Отдохнём?",
+	pausedBody: "Ваш мост здесь.",
+	success: "Отлично!",
+	successBody: "Машина доехала до другого берега!",
+	failed: "Ничего страшного!",
+	failedBody: "Мост упал. Попробуйте ещё раз!",
+	allDone: "Вы прошли все уровни! Отлично!",
+	failureReasons: {
+		roadGap: "Часть дороги не соединена.",
+		noSupport: "Сюда нужна опора.",
+		weak: "Мост слабый. Добавьте опоры."
+	},
+	levelHints: {
+		"bridge-04": "Досок мало! Соединять все точки не нужно.",
+		"bridge-05": "Дорога идёт вверх. Опоры будут её держать.",
+		"bridge-06": "Внутренние точки наклонной дороги тоже соедините с верхней опорой.",
+		"bridge-07": "Точка F ниже дороги. Треугольники, построенные снизу, тоже укрепляют мост.",
+		"bridge-08": "На подъёме и спуске дороги стройте треугольники.",
+		"bridge-09": "Не забудьте соединить с верхней опорой и самую низкую точку дороги.",
+		"bridge-10": "F помогает левой половине, G — правой. Средняя точка может связать обе опоры.",
+		"bridge-11": "Опоры не обязаны быть на одной высоте. Укрепите каждый участок дороги.",
+		"bridge-12": "Дороги A–B и D–E уже готовы. Они не расходуют ваш материал; постройте середину и опоры.",
+		"bridge-13": "Две нижние опоры соединят левую и правую половины моста.",
+		"bridge-14": "Длинные отрезки ограничены. Используйте соседние точки дороги и ближайшие опоры.",
+		"bridge-15": "Крайние опоры держат берега, а средняя объединяет центральную дорогу.",
+		"bridge-16": "Центральный узел G расположен низко. Укрепите середину перевала снизу, а края — сверху.",
+		"bridge-17": "Опоры A–F и E–H уже построены. Подключите к этой системе остальные точки дороги.",
+		"bridge-18": "Включите каждый отрезок дороги в треугольник. На лишние опоры материала мало.",
+		"bridge-19": "Использовать все узлы не обязательно. Пропустите B и D и попробуйте короткую систему опор через H.",
+		"bridge-20": "Соберите всё, чему научились: три опоры, цельная дорога и точный план без лишних отрезков."
+	},
+	testing: "Машина поехала!",
+	ready: "Готовы?",
+	chooseLevel: "Выберите уровень",
+	chooseLevelBody: "Нажмите на любой уровень.",
+	previousPage: "Предыдущая страница",
+	nextPage: "Следующая страница",
+	levelPages: "Страницы уровней",
+	currentLevel: "Тут",
+	exited: "Пока!",
+	exitBody: "Возвращайтесь ещё!",
+	back: "Вернуться в игру",
+	configError: "Не удалось открыть уровень.",
+	node: (id) => `Точка ${id.toUpperCase()}`,
+	edge: (a, b) => `Деталь ${a.toUpperCase()}–${b.toUpperCase()}`,
+	levelLabel: (i, title) => `Уровень ${i}: ${title}`,
+	stars: (n) => `Звёзд: ${n}`,
+	messages: {
+		unknownNode: "Такой точки нет.",
+		sameNode: "Нажмите другую точку.",
+		invalidType: "Так нельзя.",
+		duplicate: "Эти точки уже соединены.",
+		roadOnly: "Дорога строится только между нижними точками.",
+		zeroLength: "Так нельзя.",
+		tooLong: "Слишком далеко. Выберите точку поближе.",
+		budget: "Доски кончились! Уберите одну деталь.",
+		roadGap: "В дороге дыра! Соедините все точки.",
+		noSupport: "Мост упадёт! Добавьте синие опоры.",
+		invalidConfig: "Не удалось открыть уровень.",
+		invalidGraph: "С мостом что-то не так."
+	},
+	levelTexts: {
+		"bridge-01": {
+			title: "Первый мост",
+			subtitle: "Соедините берега"
+		},
+		"bridge-02": {
+			title: "Мост с опорой",
+			subtitle: "Добавьте синюю опору"
+		},
+		"bridge-03": {
+			title: "Треугольники",
+			subtitle: "Треугольник делает мост крепким"
+		},
+		"bridge-04": {
+			title: "Мало досок",
+			subtitle: "Экономьте доски"
+		},
+		"bridge-05": {
+			title: "Высокий берег",
+			subtitle: "Держите дорогу опорами"
+		},
+		"bridge-06": {
+			title: "Дорога вниз",
+			subtitle: "Укрепите каждый отрезок склона"
+		},
+		"bridge-07": {
+			title: "Нижняя опора",
+			subtitle: "Попробуйте построить опору под дорогой"
+		},
+		"bridge-08": {
+			title: "Мягкий перевал",
+			subtitle: "Объедините подъём и спуск в один мост"
+		},
+		"bridge-09": {
+			title: "У подножия долины",
+			subtitle: "Удержите дорогу над впадиной"
+		},
+		"bridge-10": {
+			title: "Два крыла",
+			subtitle: "Дайте каждой половине моста свою опору"
+		},
+		"bridge-11": {
+			title: "Горная дорога",
+			subtitle: "Соедините опоры разной высоты"
+		},
+		"bridge-12": {
+			title: "Продолжите стройку",
+			subtitle: "Соедините готовые участки дороги"
+		},
+		"bridge-13": {
+			title: "Помощь снизу",
+			subtitle: "Укрепите дорогу двумя нижними узлами"
+		},
+		"bridge-14": {
+			title: "Неровные берега",
+			subtitle: "Постройте неровную дорогу короткими отрезками"
+		},
+		"bridge-15": {
+			title: "Три опоры",
+			subtitle: "Распределите задачу между тремя узлами опоры"
+		},
+		"bridge-16": {
+			title: "Мастер перевала",
+			subtitle: "Используйте верхние и нижние опоры вместе"
+		},
+		"bridge-17": {
+			title: "Готовый фундамент",
+			subtitle: "Разумно используйте уже построенные опоры"
+		},
+		"bridge-18": {
+			title: "Цепь высот",
+			subtitle: "Постройте цельную систему опор на трёх высотах"
+		},
+		"bridge-19": {
+			title: "Бережливая дорога",
+			subtitle: "Отбросьте лишние узлы и сэкономьте материал"
+		},
+		"bridge-20": {
+			title: "Мастер-инженер",
+			subtitle: "Последний мост: точный план, прочный результат"
+		}
+	},
+	save: {
+		label: "Состояние сохранения",
+		start: "Начало",
+		result: "Результат",
+		idle: "Ещё не сохранено",
+		saving: "Сохранение…",
+		queued: "Ожидает отправки",
+		saved: "Сохранено",
+		error: "Не сохранено",
+		retry: "Повторить отправку",
+		panelTitle: "Состояние сохранения",
+		panelBody: "Каждая попытка сохраняется отдельно. Несохранённые можно отправить повторно.",
+		pending: (n) => `Не сохранено результатов: ${n}`,
+		outcomes: {
+			success: "Успешно",
+			failure: "Неудачно",
+			aborted: "Прервано",
+			active: "Идёт"
+		},
+		attemptRow: (n, level) => `Попытка ${n} · ${level}`
+	},
+	intro: {
+		title: "Строим мост!",
+		lead: "Помогите машине!",
+		steps: [
+			{ title: "Соедините точки" },
+			{ title: "Постройте мост" },
+			{ title: "Запустите машину" }
+		]
+	},
+	guide: {
+		firstDot: "Нажмите на жёлтую точку!",
+		roadFirst: "Сначала соедините дорогу!",
+		pressDot: (id) => `Нажмите ${id.toUpperCase()}!`,
+		pressNext: (id) => `Теперь нажмите ${id.toUpperCase()}!`,
+		wrongDot: (id) => `Точка ${id.toUpperCase()} сейчас не нужна. Нажмите на неё ещё раз.`,
+		roadTool: "Нажмите кнопку «Дорога»!",
+		supportTool: "Нажмите синюю кнопку!",
+		joinPair: (a, b) => `Соедините ${a.toUpperCase()} и ${b.toUpperCase()}!`,
+		joinNext: (a, b) => `Теперь соедините ${a.toUpperCase()} и ${b.toUpperCase()}!`,
+		ready: "Мост готов! Поехали!",
+		roadMore: "Соедините дорогу до конца!",
+		gapHere: "Продолжите дорогу отсюда!",
+		supportMore: "Добавьте опоры синей кнопкой!",
+		supportHere: "Добавьте опору сюда!",
+		weak: "Мост ещё слабый. Добавьте опоры!",
+		chooseNext: "Теперь нажмите вторую точку.",
+		pieceSelected: "Деталь выбрана. Нажмите на корзину, чтобы убрать её.",
+		helpClose: "Закрыть подсказку",
+		helpOpen: "Показать подсказку",
+		helpLabel: "Робот-помощник"
+	}
+};
+// src/games/bridge-master/i18n/en.js
+var en = {
+	collection: "Building site",
+	leave: "Back",
+	levelShort: (n) => `Level ${n}`,
+	levels: "Levels",
+	material: "Planks",
+	materialLabel: "Planks used",
+	road: "Road",
+	support: "Support",
+	undo: "Undo last action",
+	remove: "Remove the chosen piece",
+	redo: "Redo",
+	test: "Go!",
+	pause: "Pause",
+	resume: "Keep playing",
+	soundOn: "Turn sound on",
+	soundOff: "Turn sound off",
+	start: "Start",
+	next: "Next",
+	replay: "Again",
+	retry: "Try again",
+	exit: "Exit",
+	close: "Close",
+	paused: "Take a break?",
+	pausedBody: "Your bridge is right here.",
+	success: "Well done!",
+	successBody: "The car reached the other side!",
+	failed: "No problem!",
+	failedBody: "The bridge fell. Please try again!",
+	failureReasons: {
+		roadGap: "Part of the road is not connected.",
+		noSupport: "A support is needed here.",
+		weak: "The bridge is weak. Please add supports."
+	},
+	allDone: "You finished every level! Well done!",
+	levelHints: {
+		"bridge-04": "Not many planks! You don’t need to connect every dot.",
+		"bridge-05": "The road goes up. Supports will hold it.",
+		"bridge-06": "Connect the inner points of the sloping road to the upper support as well.",
+		"bridge-07": "Point F is below the road. Triangles built from below strengthen the bridge too.",
+		"bridge-08": "Make triangles along the rising and falling parts of the road.",
+		"bridge-09": "Don't forget to connect the lowest road point to the upper support.",
+		"bridge-10": "F helps the left half, G helps the right half. The middle point can link both supports.",
+		"bridge-11": "Supports don't have to be at the same height. Strengthen every part of the road.",
+		"bridge-12": "Roads A–B and D–E are already built. They don't cost your material; build the middle and the supports.",
+		"bridge-13": "Use the two lower supports to join the left and right halves of the bridge.",
+		"bridge-14": "Long segments are limited. Use neighbouring road points and nearby supports.",
+		"bridge-15": "The outer supports hold the banks, and the middle one unites the central road.",
+		"bridge-16": "The central node G is low. Strengthen the middle of the pass from below and both ends from above.",
+		"bridge-17": "Supports A–F and E–H are already built. Connect the remaining road points to that system.",
+		"bridge-18": "Put every road segment into a triangle. There is little material for extra supports.",
+		"bridge-19": "You don't need every node. Skip B and D and try a shorter support system through H.",
+		"bridge-20": "Bring together what you've learned: three supports, a complete road and an exact plan with no extra segments."
+	},
+	testing: "The car is going!",
+	ready: "Ready?",
+	chooseLevel: "Pick a level",
+	chooseLevelBody: "Tap any level.",
+	previousPage: "Previous page",
+	nextPage: "Next page",
+	levelPages: "Level pages",
+	currentLevel: "Here",
+	exited: "Bye!",
+	exitBody: "Come back soon!",
+	back: "Back to the game",
+	configError: "This level could not be opened.",
+	node: (id) => `Dot ${id.toUpperCase()}`,
+	edge: (a, b) => `Piece ${a.toUpperCase()}–${b.toUpperCase()}`,
+	levelLabel: (i, title) => `Level ${i}: ${title}`,
+	stars: (n) => `${n} ${n === 1 ? "star" : "stars"}`,
+	messages: {
+		unknownNode: "There is no such dot.",
+		sameNode: "Tap a different dot.",
+		invalidType: "That can’t be done.",
+		duplicate: "These dots are already connected.",
+		roadOnly: "The road only goes between the low dots.",
+		zeroLength: "That can’t be done.",
+		tooLong: "That is too far. Please choose a closer dot.",
+		budget: "No more planks! Remove one piece.",
+		roadGap: "There is a hole in the road! Connect all the dots.",
+		noSupport: "The bridge will fall! Add blue supports.",
+		invalidConfig: "This level could not be opened.",
+		invalidGraph: "Something is wrong with the bridge."
+	},
+	levelTexts: {
+		"bridge-01": {
+			title: "First Bridge",
+			subtitle: "Connect the banks"
+		},
+		"bridge-02": {
+			title: "Bridge with a Support",
+			subtitle: "Add the blue support"
+		},
+		"bridge-03": {
+			title: "Triangles",
+			subtitle: "A triangle makes a bridge strong"
+		},
+		"bridge-04": {
+			title: "Few Planks",
+			subtitle: "Save your planks"
+		},
+		"bridge-05": {
+			title: "High Bank",
+			subtitle: "Hold the road with supports"
+		},
+		"bridge-06": {
+			title: "Road Downhill",
+			subtitle: "Strengthen every segment of the slope"
+		},
+		"bridge-07": {
+			title: "Support from Below",
+			subtitle: "Try building the support under the road"
+		},
+		"bridge-08": {
+			title: "Gentle Pass",
+			subtitle: "Join the climb and the descent in one bridge"
+		},
+		"bridge-09": {
+			title: "Valley Slope",
+			subtitle: "Hold up the road across the dip"
+		},
+		"bridge-10": {
+			title: "Two Wings",
+			subtitle: "Give each half of the bridge its own support"
+		},
+		"bridge-11": {
+			title: "Mountain Road",
+			subtitle: "Join supports of different heights"
+		},
+		"bridge-12": {
+			title: "Keep Building",
+			subtitle: "Connect the ready-made road pieces"
+		},
+		"bridge-13": {
+			title: "Help from Below",
+			subtitle: "Strengthen the road with two lower nodes"
+		},
+		"bridge-14": {
+			title: "Uneven Banks",
+			subtitle: "Build an uneven road with short segments"
+		},
+		"bridge-15": {
+			title: "Three Supports",
+			subtitle: "Share the job between three support nodes"
+		},
+		"bridge-16": {
+			title: "Pass Master",
+			subtitle: "Use upper and lower supports together"
+		},
+		"bridge-17": {
+			title: "Ready Foundation",
+			subtitle: "Make smart use of the pre-built supports"
+		},
+		"bridge-18": {
+			title: "Chain of Heights",
+			subtitle: "Build a continuous support system at three heights"
+		},
+		"bridge-19": {
+			title: "Thrifty Road",
+			subtitle: "Drop unneeded nodes and save material"
+		},
+		"bridge-20": {
+			title: "Master Engineer",
+			subtitle: "The final bridge: an exact plan, a strong result"
+		}
+	},
+	save: {
+		label: "Save status",
+		start: "Start",
+		result: "Result",
+		idle: "Not saved yet",
+		saving: "Saving…",
+		queued: "Waiting to send",
+		saved: "Saved",
+		error: "Not saved",
+		retry: "Retry saving",
+		panelTitle: "Save status",
+		panelBody: "Every attempt is saved separately. You can resend the ones that didn't save.",
+		pending: (n) => `${n} ${n === 1 ? "result" : "results"} not saved`,
+		outcomes: {
+			success: "Succeeded",
+			failure: "Failed",
+			aborted: "Stopped",
+			active: "In progress"
+		},
+		attemptRow: (n, level) => `Attempt ${n} · ${level}`
+	},
+	intro: {
+		title: "Let’s build a bridge!",
+		lead: "Help the car!",
+		steps: [
+			{ title: "Connect the dots" },
+			{ title: "Build the bridge" },
+			{ title: "Drive the car" }
+		]
+	},
+	guide: {
+		firstDot: "Tap the yellow dot!",
+		roadFirst: "Connect the road first!",
+		pressDot: (id) => `Tap ${id.toUpperCase()}!`,
+		pressNext: (id) => `Now tap ${id.toUpperCase()}!`,
+		wrongDot: (id) => `We don’t need ${id.toUpperCase()} now. Tap it again.`,
+		roadTool: "Tap the Road button!",
+		supportTool: "Tap the blue button!",
+		joinPair: (a, b) => `Connect ${a.toUpperCase()} and ${b.toUpperCase()}!`,
+		joinNext: (a, b) => `Now connect ${a.toUpperCase()} and ${b.toUpperCase()}!`,
+		ready: "The bridge is ready! Go!",
+		roadMore: "Connect the road to the end!",
+		gapHere: "Keep building the road from here!",
+		supportMore: "Add supports with the blue button!",
+		supportHere: "Add a support here!",
+		weak: "The bridge is still weak. Add more supports!",
+		chooseNext: "Now tap the second dot.",
+		pieceSelected: "Piece chosen. Tap the bin to remove it.",
+		helpClose: "Close the hint",
+		helpOpen: "Show the hint",
+		helpLabel: "Robot helper"
+	}
+};
+// src/games/bridge-master/i18n/index.js
+var languages = [
+	"uz",
+	"ru",
+	"en"
+];
+var dictionaries = {
+	uz,
+	ru,
+	en
+};
+var normalizeLang = (lang) => languages.includes(lang) ? lang : "uz";
+function getDictionary(lang, overrides) {
+	const code = normalizeLang(lang);
+	return {
+		...uz,
+		...dictionaries[code],
+		...overrides?.[code]
+	};
+}
+var levelText = (level, t) => ({
+	title: t.levelTexts?.[level.id]?.title ?? level.title,
+	subtitle: t.levelTexts?.[level.id]?.subtitle ?? level.subtitle
+});
+// src/games/bridge-master/scene/view.js
+var UNIT = 145 / 140;
+var stageX = (x) => 800 + (x - 400) * UNIT;
+var stageY = (y) => 455 + (y - 300) * UNIT;
+var toStage = (point) => ({
+	x: stageX(point.x),
+	y: stageY(point.y)
+});
+var UNITS = UNIT;
+var BOUNDS = {
+	left: 476,
+	right: 1124,
+	top: 218,
+	bottom: 604
+};
+var clamp$1 = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+function createView(width, height, insets = {}) {
+	const top = Math.max(0, insets.top ?? 0), bottom = Math.max(0, insets.bottom ?? 0);
+	const free = Math.max(120, height - top - bottom);
+	const w = BOUNDS.right - BOUNDS.left, h = BOUNDS.bottom - BOUNDS.top;
+	const k = clamp$1(Math.min(width * .72 / w, (free - 44) / h), .2, 1.35);
+	const cx = (BOUNDS.left + BOUNDS.right) / 2, cy = (BOUNDS.top + BOUNDS.bottom) / 2;
+	return {
+		width,
+		height,
+		k,
+		ox: width / 2 - cx * k,
+		oy: top + free / 2 - cy * k - (height > width ? Math.min(free * .025, Math.max(0, (free - h * k - 56) / 2)) : 0)
+	};
+}
+function projectNode(node, view) {
+	const p = toStage(node);
+	return {
+		x: view.ox + p.x * view.k,
+		y: view.oy + p.y * view.k
+	};
+}
+function visibleStage(view) {
+	return {
+		left: -view.ox / view.k,
+		right: (view.width - view.ox) / view.k,
+		top: -view.oy / view.k,
+		bottom: (view.height - view.oy) / view.k
 	};
 }
 // src/games/bridge-master/assets/design/img/backdrop.webp?inline
@@ -3740,1602 +4462,159 @@ var skinVars = () => {
 	];
 	return Object.fromEntries(names.map((n) => [`--skin-${n}`, `url("${svg(n)}")`]));
 };
-// src/games/bridge-master/components/Mascot.jsx
-function Mascot({ pose = "idle", height, className = "" }) {
-	const { w, h } = sizeOf(`mascot-${pose}`);
-	return /* @__PURE__ */ React.createElement("img", {
-		key: pose,
-		className: `mascot ${className}`,
-		src: img(`mascot-${pose}`),
-		width: height ? Math.round(height * w / h) : void 0,
+// src/games/bridge-master/scene/bridgeArt.js
+var ROAD = {
+	up: 38,
+	down: 2,
+	contact: -10
+};
+var gradient = (id, colors) => `<linearGradient id="${id}" x2="0" y2="1">${colors.map((c, i) => `<stop offset="${i / (colors.length - 1)}" stop-color="${c}"/>`).join("")}</linearGradient>`;
+var art = (w, h, content) => `data:image/svg+xml;charset=utf-8,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}">${content}</svg>`)}`;
+var rivet = (x, y, r = 2.6) => `<circle cx="${x}" cy="${y}" r="${r}" stroke="#24304b" stroke-width="1.2" fill="url(#pin)"/>`;
+var pin = gradient("pin", [
+	"#fff",
+	"#b1cce1",
+	"#627493"
+]);
+var repeat = (count, fn) => Array.from({ length: count }, (_, i) => fn(i)).join("");
+function timberDeck(width, trestle) {
+	const depth = ROAD.up + ROAD.down;
+	const count = Math.max(1, Math.round(width / 24));
+	const step = width / count;
+	const mid = width / 2;
+	const height = depth + (trestle ? 85 : 25);
+	const planks = repeat(count, (i) => {
+		return `<g transform="translate(${i * step} 0)">
+      <rect width="${step}" height="${depth}" rx="1" fill="url(#board)" stroke="#743313" stroke-width="1.4"/>
+      <rect x="1" y="1" width="${step - 2}" height="${depth - 2}" fill="#ffda76" opacity="${[
+			.08,
+			.26,
+			0,
+			.16,
+			.04
+		][i % 5]}"/>
+      <path d="M2 37V2H${step - 2}" fill="none" stroke="#fff0a2" stroke-width="1.5"/>
+      <path d="M6 6q3 9 0 24M${step - 5} 35q-3 -14 0 -20M10 24q1 4 0 10" fill="none" stroke="#994517" opacity=".48"/>
+      ${i % 3 === 1 ? "<ellipse cx=\"12\" cy=\"14\" rx=\"2.1\" ry=\"4.2\" fill=\"none\" stroke=\"#b66021\"/>" : ""}
+      ${rivet(step / 2, 5, 1.5)}${rivet(step / 2, depth - 5, 1.5)}
+    </g>`;
+	});
+	const braces = trestle ? `<g transform="translate(0 ${depth})">
+    <path d="M6 12V77H${width - 6}V12M6 16L${mid} 75L${width - 6} 16" stroke="#502314" stroke-width="18" fill="none"/>
+    <path d="M6 12V77H${width - 6}V12M6 16L${mid} 75L${width - 6} 16" stroke="#b96125" stroke-width="13" fill="none"/>
+    <path d="M3 19V71H${width - 3}V19M7 12L${mid} 71L${width - 7} 12" stroke="#ffbd62" stroke-width="3" fill="none"/>
+    <path d="M6 19L${mid} 78L${width - 6} 19M0 81H${width}" stroke="#7d3616" stroke-width="3" fill="none"/>
+    ${[
+		0,
+		mid,
+		width
+	].map((x) => `<g transform="translate(${x} 74)">
+      <rect x="-12" y="-11" width="24" height="21" rx="3" fill="url(#iron)" stroke="#35293a" stroke-width="2"/>
+      ${rivet(-6, 1)}${rivet(6, 1)}</g>`).join("")}
+    </g>` : "";
+	return {
 		height,
-		alt: "",
-		draggable: false
-	});
-}
-// src/games/bridge-master/components/PackIcon.jsx
-function PackIcon({ name, size = 24, className = "" }) {
-	return /* @__PURE__ */ React.createElement("img", {
-		className: `pk-icon ${className}`,
-		src: svg(name),
-		width: size,
-		height: size,
-		alt: "",
-		draggable: false
-	});
-}
-// src/games/bridge-master/components/Onboarding.jsx
-var PAD = 8;
-var round = Math.round;
-var same = (a, b) => a === b || a && b && a.x === b.x && a.y === b.y && a.w === b.w && a.h === b.h;
-function Hand() {
-	return /* @__PURE__ */ React.createElement("svg", {
-		className: "tour-hand-art",
-		width: "46",
-		height: "58",
-		viewBox: "0 0 46 58",
-		"aria-hidden": "true",
-		focusable: "false"
-	}, /* @__PURE__ */ React.createElement("path", {
-		d: "M16 8a6 6 0 0 1 12 0v18l9.5-2.6a5 5 0 0 1 6 5.3l-1.4 15.6A12 12 0 0 1 30.2 55H23a12 12 0 0 1-9.6-4.8L5.4 39.5a4.6 4.6 0 0 1 7-5.8L16 38Z",
-		fill: "#fff",
-		stroke: "#4a2a12",
-		strokeWidth: "3",
-		strokeLinejoin: "round"
-	}), /* @__PURE__ */ React.createElement("path", {
-		d: "M22 28v8m6-8v8",
-		stroke: "#4a2a12",
-		strokeWidth: "2.4",
-		strokeLinecap: "round",
-		opacity: ".45"
-	}));
-}
-function useLayout(rootRef, cardRef, step) {
-	const [layout, setLayout] = useState({
-		hole: null,
-		card: null,
-		view: {
-			w: 0,
-			h: 0
-		},
-		art: null
-	});
-	const key = step.targets.join("|");
-	useEffect(() => {
-		let frame;
-		const measure = () => {
-			const root = rootRef.current;
-			if (root) {
-				const base = root.getBoundingClientRect();
-				let box = null;
-				for (const name of key.split("|")) {
-					const r = root.querySelector(`[data-tour="${name}"]`)?.getBoundingClientRect();
-					if (!r || !r.width && !r.height) continue;
-					box = box ? {
-						l: Math.min(box.l, r.left),
-						t: Math.min(box.t, r.top),
-						r: Math.max(box.r, r.right),
-						b: Math.max(box.b, r.bottom)
-					} : {
-						l: r.left,
-						t: r.top,
-						r: r.right,
-						b: r.bottom
-					};
-				}
-				const hole = box && {
-					x: round(box.l - base.left - PAD),
-					y: round(box.t - base.top - PAD),
-					w: round(box.r - box.l + 16),
-					h: round(box.b - box.t + 16)
-				};
-				const core = (id) => {
-					const r = root.querySelector(`[data-tour="node-${id}"] .node-core`)?.getBoundingClientRect();
-					return r && {
-						x: round(r.left + r.width / 2 - base.left),
-						y: round(r.top + r.height / 2 - base.top)
-					};
-				};
-				const lines = (step.ghost ?? []).flatMap((g) => {
-					const a = core(g.from), b = core(g.to);
-					return a && b ? [{
-						x1: a.x,
-						y1: a.y,
-						x2: b.x,
-						y2: b.y,
-						type: g.type
-					}] : [];
-				});
-				const shapes = (step.shapes ?? []).map((ids) => ids.map(core)).filter((pts) => pts.every(Boolean));
-				let hand = null;
-				if (step.kind === "action" && step.hand === "drag" && lines[0]) hand = {
-					x: lines[0].x1,
-					y: lines[0].y1,
-					dx: lines[0].x2 - lines[0].x1,
-					dy: lines[0].y2 - lines[0].y1,
-					drag: true
-				};
-				else if (step.kind === "action" && hole) {
-					const one = step.targets.length === 1 && step.targets[0].startsWith("node-") ? core(step.targets[0].slice(5)) : null;
-					hand = one ? {
-						...one,
-						drag: false
-					} : {
-						x: round(hole.x + hole.w / 2 + Math.min(hole.w / 5, 28)),
-						y: round(hole.y + hole.h / 2),
-						drag: false
-					};
-				}
-				const art = JSON.stringify({
-					lines,
-					shapes,
-					hand
-				});
-				const el = cardRef.current;
-				const card = el ? {
-					w: el.offsetWidth,
-					h: el.offsetHeight
-				} : null;
-				const view = {
-					w: round(base.width),
-					h: round(base.height)
-				};
-				setLayout((prev) => same(prev.hole, hole) && prev.art === art && prev.card?.w === card?.w && prev.card?.h === card?.h && prev.view.w === view.w && prev.view.h === view.h ? prev : {
-					hole,
-					card,
-					view,
-					art
-				});
-			}
-			frame = requestAnimationFrame(measure);
-		};
-		frame = requestAnimationFrame(measure);
-		return () => cancelAnimationFrame(frame);
-	}, [
-		rootRef,
-		cardRef,
-		key,
-		step.id
-	]);
-	return {
-		...layout,
-		...layout.art ? JSON.parse(layout.art) : {
-			lines: [],
-			shapes: [],
-			hand: null
-		}
+		src: art(width, height, `<defs>${pin}
+    ${gradient("board", [
+			"#e49335",
+			"#ffcc72",
+			"#e99a41",
+			"#ffbe58"
+		])}
+    ${gradient("beam", [
+			"#f3a345",
+			"#b85a1b",
+			"#8a3c17",
+			"#572312"
+		])}
+    ${gradient("iron", [
+			"#b1bfd7",
+			"#54647f",
+			"#34415d"
+		])}</defs>
+    ${braces}<rect y="0" width="${width}" height="${depth + 22}" fill="#4f2515"/>
+    ${planks}
+    <rect y="${depth}" width="${width}" height="19" fill="url(#beam)"/>
+    <path d="M0 40H${width}" stroke="#ffd580" stroke-width="2"/>
+    <path d="M7 48Q${mid} 44 ${width - 6} 48M12 54L${mid} 52" stroke="#ffbb62" stroke-width="1.4" opacity=".56" fill="none"/>
+    ${[0, width].map((x) => `<g transform="translate(${x} 50)"><rect x="-10" y="-12" width="20" height="24" rx="3" fill="url(#iron)" stroke="#302336" stroke-width="2"/>${rivet(-5, 0)}${rivet(5, 0)}</g>`).join("")}`)
 	};
 }
-function Onboarding({ rootRef, lessonId, fresh, step, index, total, t, onNext, onSkip }) {
-	const cardRef = useRef(null);
-	const nextRef = useRef(null);
-	const { hole, card, view, lines, shapes, hand } = useLayout(rootRef, cardRef, step);
-	const copy = t.tour.lessons?.[lessonId]?.[step.id];
-	const action = step.kind === "action";
-	const tight = view.h > 0 && view.h < 460;
-	const roomSide = hole ? Math.max(hole.x, view.w - (hole.x + hole.w)) - 6 : 0;
-	const roomVertical = hole ? Math.max(hole.y, view.h - (hole.y + hole.h)) - 6 : view.h;
-	const width = tight && hole && roomVertical < 170 && roomSide >= 170 ? Math.min(300, roomSide - 12) : Math.min(360, Math.max(240, view.w - 24));
-	const place = card && view.w ? placeCard(hole, {
-		w: width,
-		h: card.h
-	}, view, tight ? {
-		gap: 8,
-		margin: 6
-	} : void 0) : null;
-	useEffect(() => {
-		if (!action) nextRef.current?.focus({ preventScroll: true });
-	}, [action, step.id]);
-	if (!copy) return null;
-	return /* @__PURE__ */ React.createElement("div", {
-		className: "tour",
-		"data-step": step.id,
-		"data-lesson": lessonId
-	}, hole ? /* @__PURE__ */ React.createElement(React.Fragment, null, /* @__PURE__ */ React.createElement("div", {
-		className: "tour-block",
-		style: {
-			left: 0,
-			top: 0,
-			right: 0,
-			height: Math.max(0, hole.y)
-		}
-	}), /* @__PURE__ */ React.createElement("div", {
-		className: "tour-block",
-		style: {
-			left: 0,
-			right: 0,
-			top: hole.y + hole.h,
-			bottom: 0
-		}
-	}), /* @__PURE__ */ React.createElement("div", {
-		className: "tour-block",
-		style: {
-			left: 0,
-			top: hole.y,
-			width: Math.max(0, hole.x),
-			height: hole.h
-		}
-	}), /* @__PURE__ */ React.createElement("div", {
-		className: "tour-block",
-		style: {
-			left: hole.x + hole.w,
-			right: 0,
-			top: hole.y,
-			height: hole.h
-		}
-	}), !action && /* @__PURE__ */ React.createElement("div", {
-		className: "tour-block",
-		style: {
-			left: hole.x,
-			top: hole.y,
-			width: hole.w,
-			height: hole.h
-		}
-	}), /* @__PURE__ */ React.createElement("div", {
-		key: step.id,
-		className: "tour-hole",
-		style: {
-			left: hole.x,
-			top: hole.y,
-			width: hole.w,
-			height: hole.h
-		}
-	})) : /* @__PURE__ */ React.createElement("div", { className: "tour-block tour-dim" }), (lines.length > 0 || shapes.length > 0) && /* @__PURE__ */ React.createElement("svg", {
-		key: step.id,
-		className: "tour-art",
-		width: view.w,
-		height: view.h,
-		"aria-hidden": "true",
-		focusable: "false"
-	}, shapes.map((points, i) => /* @__PURE__ */ React.createElement("polygon", {
-		key: i,
-		className: "tour-shape",
-		style: { animationDelay: `${i * .35}s` },
-		points: points.map((p) => `${p.x},${p.y}`).join(" ")
-	})), lines.map((l, i) => /* @__PURE__ */ React.createElement("g", {
-		key: i,
-		className: `tour-ghost is-${l.type}`
-	}, /* @__PURE__ */ React.createElement("line", {
-		className: "tour-ghost-shadow",
-		x1: l.x1,
-		y1: l.y1,
-		x2: l.x2,
-		y2: l.y2,
-		pathLength: "1"
-	}), /* @__PURE__ */ React.createElement("line", {
-		className: "tour-ghost-line",
-		x1: l.x1,
-		y1: l.y1,
-		x2: l.x2,
-		y2: l.y2,
-		pathLength: "1"
-	})))), hand && /* @__PURE__ */ React.createElement("div", {
-		key: `${step.id}-${hand.drag}`,
-		className: `tour-hand ${hand.drag ? "is-drag" : "is-tap"}`,
-		style: {
-			left: hand.x,
-			top: hand.y,
-			"--dx": `${hand.dx ?? 0}px`,
-			"--dy": `${hand.dy ?? 0}px`
-		}
-	}, /* @__PURE__ */ React.createElement(Hand, null)), /* @__PURE__ */ React.createElement("section", {
-		ref: cardRef,
-		className: `tour-card ${place ? `is-${place.side}` : ""}`,
-		"aria-label": t.tour.label,
-		"aria-live": "polite",
-		style: {
-			width,
-			left: place?.left ?? 0,
-			top: place?.top ?? 0,
-			opacity: place ? 1 : 0,
-			"--arrow": `${place?.arrow ?? 0}px`
-		}
-	}, /* @__PURE__ */ React.createElement("header", { className: "tour-head" }, /* @__PURE__ */ React.createElement(Mascot, {
-		pose: action ? "point" : "explain",
-		className: "tour-avatar"
-	}), /* @__PURE__ */ React.createElement("div", { className: "tour-title" }, /* @__PURE__ */ React.createElement("span", { className: `tour-count ${fresh ? "is-new" : ""}` }, fresh ? t.tour.fresh : t.tour.stepOf(index + 1, total)), /* @__PURE__ */ React.createElement("h3", null, copy.title))), /* @__PURE__ */ React.createElement("p", { className: "tour-text" }, copy.text), action && /* @__PURE__ */ React.createElement("p", { className: "tour-do" }, /* @__PURE__ */ React.createElement(PackIcon, {
-		name: "play",
-		size: 20
-	}), copy.cta), /* @__PURE__ */ React.createElement("footer", { className: "tour-foot" }, /* @__PURE__ */ React.createElement("button", {
-		type: "button",
-		className: "tour-skip",
-		onClick: onSkip
-	}, t.tour.skip), !action && /* @__PURE__ */ React.createElement("button", {
-		type: "button",
-		ref: nextRef,
-		className: "tour-next",
-		onClick: onNext
-	}, t.tour.next, /* @__PURE__ */ React.createElement(PackIcon, {
-		name: "arrow-right",
-		size: 20
-	}))), !fresh && /* @__PURE__ */ React.createElement("div", {
-		className: "tour-dots",
-		"aria-hidden": "true"
-	}, Array.from({ length: total }, (_, i) => /* @__PURE__ */ React.createElement("i", {
-		key: i,
-		className: i < index ? "past" : i === index ? "now" : ""
-	})))));
+function steelGirder(width) {
+	const n = Math.max(2, Math.round(width / 32));
+	const step = (width - 24) / n;
+	return art(width, 26, `<defs>${pin}${gradient("blue", [
+		"#effbff",
+		"#82caff",
+		"#356ac4",
+		"#203e83"
+	])}</defs>
+    <rect x="8" y="3" width="${width - 16}" height="20" fill="#1b3c83" rx="4"/>
+    ${repeat(n, (i) => `<path d="M${12 + i * step} 21l${step / 2} -16l${step / 2} 16" fill="none" stroke="#93c9ff" stroke-width="4"/>`)}
+    ${[1, 19].map((y) => `<rect x="9" y="${y}" width="${width - 18}" height="6" fill="url(#blue)" stroke="#142e65"/>`).join("")}
+    ${[13, width - 13].map((x) => `<circle cx="${x}" cy="13" r="12" fill="url(#blue)" stroke="#162657" stroke-width="2"/>${rivet(x, 13, 6)}`).join("")}`);
 }
-// src/games/bridge-master/i18n/uz.js
-var uz = {
-	brand: "Bridge Master",
-	academy: "JUNIOR · GAMELAB",
-	edition: "QUR. SINA. KASHF ET.",
-	workshop: "Quruvchilar ustaxonasi",
-	levelProgress: "Bosqichlar bo‘yicha yo‘l",
-	remaining: "Qolgan material",
-	yourGoal: "BUGUNGI VAZIFA",
-	goalBody: "Ikki qirg‘oqni bog‘lang. Mustahkam ko‘prik quring va mashinani manzilga yetkazing.",
-	keyboardHint: "Ctrl + Z — ortga · Delete — o‘chirish",
-	sceneTitle: "Qurilish maydoni",
-	sceneDetail: "Nuqtalarni ulang. G‘oyangizni sinang.",
-	nextStep: "KEYINGI QADAM",
-	buildFeedback: "BIR OZ O‘ZGARTIRAMIZ",
-	adventureStart: "SARGUZASHT SHU YERDAN BOSHLANADI",
-	buildTools: "QURILISH ASBOBLARI",
-	toolDescriptions: {
-		road: "Mashina yurishi uchun",
-		support: "Ko‘prikni ushlash uchun"
-	},
-	toolShort: {
-		undo: "Bekor",
-		remove: "O‘chirish",
-		redo: "Qayta"
-	},
-	leave: "Orqaga",
-	yourJourney: "HAR BOSQICH — YANGI G‘OYA.",
-	previousPage: "Oldingi sahifa",
-	nextPage: "Keyingi sahifa",
-	levelPages: "Bosqich sahifalari",
-	currentLevel: "Hozirgi",
-	levelComplete: "BOSQICH BAJARILDI",
-	tryAgain: "HAR URINISH — YANGI TAJRIBA",
-	activeTime: "Faol vaqt",
-	seconds: "soniya",
-	collection: "Muhandislik sarguzashti",
-	worldName: "ALP VODIYSI · QUR. SINA. KASHF ET.",
-	webglError: "3D sahnani ochib bo‘lmadi. Brauzerda apparat tezlashtirishni yoqing va sahifani yangilang.",
-	subtitle: "Har bir buyuk ko‘prik birinchi kesmadan boshlanadi.",
-	level: "Bosqich",
-	levels: "Bosqichlar",
-	material: "Material",
-	materialLabel: "Material sarfi",
-	target: "3 yulduz maqsadi",
-	road: "Yo‘l",
-	support: "Tayanch",
-	undo: "Ortga qaytarish",
-	remove: "Tanlangan kesmani o‘chirish",
-	redo: "Bekor qilingan qadamni qaytarish",
-	test: "Ko‘prikni sinash",
-	pause: "Tanaffus",
-	resume: "Davom etish",
-	soundOn: "Ovozni yoqish",
-	soundOff: "Ovozni o‘chirish",
-	start: "Qurishni boshlash",
-	next: "Keyingi bosqich",
-	replay: "Yana o‘ynash",
-	retry: "Ko‘prikni yaxshilash",
-	exit: "O‘yindan chiqish",
-	close: "Yopish",
-	introTitle: "Kichik quruvchi, katta g‘oyalar.",
-	introBody: "Nuqtalarni ulang, ko‘prik quring va avtomobilni narigi qirg‘oqqa olib o‘ting.",
-	introSteps: [
-		"Birinchi nuqtani tanlang",
-		"Keyingi nuqta bilan ulang",
-		"Tayyor ko‘prikni sinang"
-	],
-	paused: "Biroz dam olamizmi?",
-	pausedBody: "Ko‘prigingiz shu yerda. Tayyor bo‘lsangiz, davom etamiz.",
-	success: "Ajoyib ko‘prik!",
-	successBody: "Avtomobil manzilga yetdi. Siz bunga erishdingiz!",
-	failed: "Yana bir yechim bor!",
-	failedBody: "Belgilangan joy zaif. Uchburchak tayanch qo‘shib, yana sinab ko‘ring.",
-	failureReasons: {
-		roadGap: "Yo‘l uzilgan joyda avtomobil o‘ta olmadi. Yo‘lni davom ettirib, yana sinab ko‘ring.",
-		noSupport: "Tayanch yetishmadi — ko‘prik yukni ko‘tara olmadi. Tayanchlar qo‘shib, yana sinab ko‘ring."
-	},
-	score: "Ball",
-	stability: "Mustahkamlik",
-	attempts: "Urinish",
-	used: "Sarflandi",
-	hintFirst: "A nuqtani, so‘ng B nuqtani bosing.",
-	hintNext: "Yo‘lni davom ettiring — qo‘shni nuqtalarni ulang.",
-	hintTest: "Yo‘l tayyor! Endi ko‘prikni sinang.",
-	hintSupport: "Yo‘lni quring. Tayanch rejimida yuqoridagi nuqtalarni ulang.",
-	levelHints: {
-		"bridge-04": "B va D nuqtalaridan foydalanish shart emas. «Yo‘l»: A–C, C–E. «Tayanch»: A–F, C–F, E–F. Yo‘lni B va D da bo‘lmang — aks holda ularga ham tayanch kerak bo‘ladi.",
-		"bridge-06": "Qiyalikdagi yo‘lning ichki nuqtalarini ham yuqori tayanchga ulang.",
-		"bridge-07": "F nuqtasi yo‘lning pastida. Pastdan qurilgan uchburchaklar ham ko‘prikni mustahkamlaydi.",
-		"bridge-08": "Yo‘lning ko‘tarilish va tushish qismlarida uchburchaklar hosil qiling.",
-		"bridge-09": "Eng past yo‘l nuqtasini ham yuqori tayanch bilan bog‘lashni unutmang.",
-		"bridge-10": "F chap yarimga, G o‘ng yarimga yordam beradi. O‘rtadagi nuqta ikkala tayanchni bog‘lay oladi.",
-		"bridge-11": "Tayanchlar bir xil balandlikda bo‘lishi shart emas. Yo‘lning har bir qismini mustahkamlang.",
-		"bridge-12": "A–B va D–E yo‘llari tayyor. Ular materialingizdan olinmaydi; o‘rtani va tayanchlarni quring.",
-		"bridge-13": "Ikki pastki tayanch bilan ko‘prikning chap va o‘ng yarmini bog‘lang.",
-		"bridge-14": "Uzun kesmalar cheklangan. Qo‘shni yo‘l nuqtalari va yaqin tayanchlardan foydalaning.",
-		"bridge-15": "Chetdagi tayanchlar qirg‘oqlarni, o‘rtadagi tayanch esa markaziy yo‘lni birlashtiradi.",
-		"bridge-16": "Markaziy G tuguni pastda. Dovon o‘rtasini pastdan, ikki chetini yuqoridan mustahkamlang.",
-		"bridge-17": "A–F va E–H tayanchlari oldindan qurilgan. Qolgan yo‘l nuqtalarini shu tizimga ulang.",
-		"bridge-18": "Har bir yo‘l kesmasini uchburchakka kiriting. Ortiqcha tayanchga material kam.",
-		"bridge-19": "Barcha tugunlarni ishlatish shart emas. B va D ni tashlab, H orqali qisqaroq tayanch tizimini sinang.",
-		"bridge-20": "O‘rganganlaringizni birlashtiring: uch tayanch, to‘liq yo‘l va ortiqcha kesmalarsiz aniq reja."
-	},
-	chooseNext: "Endi ikkinchi nuqtani tanlang.",
-	selectedEdge: "Kesma tanlandi. Uni o‘chirishingiz mumkin.",
-	testing: "Ko‘prik sinovdan o‘tmoqda…",
-	building: "Qurilish rejimi",
-	ready: "Tayyormisiz?",
-	startFlag: "START",
-	finishFlag: "FINISH",
-	wood: "Yog‘och",
-	singleMaterial: "Bitta material. Cheksiz g‘oyalar.",
-	legendAnchor: "Mahkam tayanch",
-	legendNode: "Ulanish nuqtasi",
-	legendRoad: "Avtomobil yo‘li",
-	footer: "Matematika bilan qurilgan sarguzasht",
-	local: "Standalone demo",
-	chooseLevel: "Sarguzashtni tanlang",
-	chooseLevelBody: "Har bir bosqich — yangi g‘oya. Xohlaganingizdan boshlang.",
-	exited: "Yana ko‘rishguncha!",
-	exitBody: "Ko‘priklaringizga qaytishga doim tayyormiz.",
-	back: "O‘yinga qaytish",
-	configError: "Bu bosqichni ochib bo‘lmadi. Konfiguratsiyani tekshiring.",
-	node: (id) => `Nuqta ${id.toUpperCase()}`,
-	edge: (a, b) => `Kesma ${a.toUpperCase()}–${b.toUpperCase()}`,
-	levelLabel: (i, title) => `${i}-bosqich: ${title}`,
-	stars: (n) => `${n} yulduz`,
-	messages: {
-		unknownNode: "Bu nuqta topilmadi.",
-		sameNode: "Boshqa nuqtani tanlang.",
-		invalidType: "Bu material turi mavjud emas.",
-		duplicate: "Bu nuqtalar allaqachon ulangan.",
-		roadOnly: "Yo‘lni faqat yo‘l nuqtalari orasida quring.",
-		zeroLength: "Kesma uzunligi noto‘g‘ri.",
-		tooLong: "Bu kesma juda uzun. Yaqinroq nuqtani tanlang.",
-		budget: "Material yetmaydi. Bir kesmani olib tashlang yoki qisqaroq yo‘l tanlang.",
-		roadGap: "Yo‘l hali uzilgan. Ikki qirg‘oq orasini to‘liq ulang.",
-		noSupport: "Yo‘lga tayanch kerak. Ichki yo‘l nuqtalarini tayanchlar orqali qirg‘oqqa ulang.",
-		invalidConfig: "Bosqich ma’lumotlari noto‘g‘ri.",
-		invalidGraph: "Ko‘prik ma’lumotlari noto‘g‘ri."
-	},
-	levelTexts: {},
-	save: {
-		label: "Saqlash holati",
-		start: "Boshlanish",
-		result: "Natija",
-		idle: "Hali saqlanmagan",
-		saving: "Saqlanmoqda…",
-		queued: "Yuborish kutilmoqda",
-		saved: "Saqlandi",
-		error: "Saqlanmadi",
-		retry: "Qayta yuborish",
-		panelTitle: "Saqlash holati",
-		panelBody: "Har bir urinish alohida saqlanadi. Saqlanmaganlarini qayta yuborishingiz mumkin.",
-		pending: (n) => `${n} ta natija saqlanmagan`,
-		outcomes: {
-			success: "Muvaffaqiyatli",
-			failure: "Muvaffaqiyatsiz",
-			aborted: "To‘xtatildi",
-			active: "Davom etmoqda"
-		},
-		attemptRow: (n, level) => `${n}-urinish · ${level}`
-	},
-	intro: {
-		title: "Bridge Master",
-		hello: "Salom!",
-		lead: "Ikki qirg‘oq orasiga ko‘prik quring, mashinani narigi tomonga o‘tkazing va 3 yulduz yig‘ing!",
-		howTitle: "Qanday o‘ynaladi?",
-		steps: [
-			{
-				title: "Nuqtalarni ulang",
-				text: "Ikki nuqtani ketma-ket bosing — yo‘l kesmasi paydo bo‘ladi."
-			},
-			{
-				title: "Tayanch qo‘shing",
-				text: "Uchburchaklar ko‘prikni mustahkam va tejamkor qiladi."
-			},
-			{
-				title: "Ko‘prikni sinang",
-				text: "Mashina narigi qirg‘oqqa o‘tsa — bosqich bajariladi."
-			}
-		],
-		facts: [
-			{
-				value: "20",
-				label: "bosqich"
-			},
-			{
-				value: "3",
-				label: "yulduz"
-			},
-			{
-				value: "∞",
-				label: "urinish"
-			}
-		],
-		mathLine: "Uzunlik, uchburchak va material hisobi — hammasi o‘yin ichida.",
-		levelBadge: (n, total) => `${n} / ${total} · BOSQICH`,
-		budget: "Material",
-		starGoal: "3 yulduz uchun",
-		tip: "Maslahat"
-	},
-	tour: {
-		label: "O‘yin bo‘yicha qo‘llanma",
-		skip: "O‘tkazib yuborish",
-		next: "Tushunarli",
-		fresh: "YANGI!",
-		stepOf: (n, total) => `${n} / ${total}`,
-		lessons: {
-			"bridge-01": {
-				goal: {
-					title: "Ko‘prik quramiz!",
-					text: "Chap qirg‘oqdan (A) o‘ng qirg‘oqqa (E) ko‘prik quramiz. Mashina shu yo‘ldan o‘tadi."
-				},
-				level: {
-					title: "Bu — bosqich",
-					text: "Bu yerda bosqich raqami va nomi ko‘rinadi. Hammasi bo‘lib 20 ta bosqich bor. Chap tugma bilan xohlagan bosqichni tanlaysiz."
-				},
-				budget: {
-					title: "Material — sizning hamyoningiz",
-					text: "Yo‘lning har bir bo‘lagi material sarflaydi. Material tugasa, yangi bo‘lak qo‘sha olmaysiz. Pastdagi sondan kam sarflasangiz — 3 yulduz!"
-				},
-				tools: {
-					title: "Ikkita asbob",
-					text: "Sariq tugma — «Yo‘l»: mashina yuradigan qism, hozir shu tanlangan. Ko‘k tugma — «Tayanch»: ko‘prikni ushlab turadi, u keyingi bosqichda kerak bo‘ladi."
-				},
-				pickFirst: {
-					title: "1-qadam: A nuqta",
-					text: "Yo‘lni chap qirg‘oqdan boshlaymiz.",
-					cta: "A nuqtani bosing"
-				},
-				pickSecond: {
-					title: "2-qadam: B nuqta",
-					text: "Endi yo‘lni B gacha cho‘zamiz. Qarang, A bilan B orasida yo‘l paydo bo‘ladi!",
-					cta: "B nuqtani bosing"
-				},
-				edit: {
-					title: "Adashdingizmi? Zarari yo‘q!",
-					text: "«Bekor» (↶) oxirgi qadamni qaytaradi. «Qayta» (↷) bekor qilganingizni yana joyiga qo‘yadi. «O‘chirish» (savat) tanlangan bo‘lakni olib tashlaydi (avval bo‘lakni bosing). Material qaytib keladi."
-				},
-				road: {
-					title: "Yo‘lni oxirigacha",
-					text: "Xuddi shunday davom eting. Har safar ikkita nuqtani ketma-ket bosing.",
-					cta: "B–C, C–D va D–E ni ulang"
-				},
-				controls: {
-					title: "Ovoz va tanaffus",
-					text: "Bu yerda ovozni yoqasiz. Tanaffus o‘yinni to‘xtatadi, ko‘prigingiz joyida qoladi."
-				},
-				test: {
-					title: "Sinab ko‘ramizmi?",
-					text: "Yo‘l tayyor! Mashina ko‘prikdan o‘ta oladimi? Tekshiramiz!",
-					cta: "Yashil «Ko‘prikni sinash» tugmasini bosing"
-				}
-			},
-			"bridge-02": {
-				new: {
-					title: "Yangi: tayanch nuqta!",
-					text: "Qarang, havoda F nuqta paydo bo‘ldi. Bu — tayanch nuqta: u yo‘lni yuqoridan ushlab turadi."
-				},
-				road: {
-					title: "Avval yo‘l",
-					text: "Yo‘lni ikki bo‘lakda quramiz: A dan B ga, keyin B dan E ga.",
-					cta: "A–B va B–E ni ulang"
-				},
-				tool: {
-					title: "Tayanch asbobi",
-					text: "Endi «Tayanch» ni tanlaymiz. Bu asbob bilan ko‘prikni ushlab turuvchi chiziqlar quriladi.",
-					cta: "Ko‘k «Tayanch» tugmasini bosing"
-				},
-				supports: {
-					title: "F dan arqon tushiramiz",
-					text: "F ni A, B va E bilan ulang. Go‘yo F dan uchta arqon tushib turibdi.",
-					cta: "F–A, F–B va F–E ni ulang"
-				},
-				triangles: {
-					title: "Uchburchaklar!",
-					text: "Ko‘rdingizmi? Sariq uchburchaklar hosil bo‘ldi. Uchburchak — eng mustahkam shakl, shuning uchun ko‘prik tushmaydi."
-				},
-				test: {
-					title: "Sinaymiz!",
-					text: "Ko‘prik tayyor. Tayanch yordam beradimi?",
-					cta: "Yashil «Ko‘prikni sinash» tugmasini bosing"
-				}
-			},
-			"bridge-03": {
-				idea: {
-					title: "Uchburchak siri",
-					text: "Yo‘l endi uzun: to‘rtta bo‘lak. Sir shunda: har bir bo‘lak tagida uchburchak bo‘lsa, ko‘prik mustahkam!"
-				},
-				road: {
-					title: "Yo‘lni quring",
-					text: "Avval to‘rtta yo‘l bo‘lagini ulang: A–B, B–C, C–D va D–E.",
-					cta: "Yo‘lni A dan E gacha ulang"
-				},
-				tool: {
-					title: "Tayanchga o‘tamiz",
-					text: "Endi «Tayanch» asbobini tanlang.",
-					cta: "Ko‘k «Tayanch» tugmasini bosing"
-				},
-				fan: {
-					title: "F dan hamma yoqqa",
-					text: "F ni har bir yo‘l nuqtasi bilan ulang. Ikki qo‘shni nuqta va F bitta uchburchak beradi.",
-					cta: "F ni A, B, C, D va E bilan ulang"
-				},
-				triangles: {
-					title: "To‘rtta uchburchak!",
-					text: "Mana sir: har bir yo‘l bo‘lagi tagida uchburchak bor. Ko‘prik juda mustahkam!"
-				},
-				star: {
-					title: "Tejamkor bo‘ling",
-					text: "3 yulduz uchun material sarfi shu yerdagi sondan oshmasin. Keraksiz bo‘lak qo‘shmang!"
-				},
-				test: {
-					title: "Sinaymiz!",
-					text: "Uchburchaklar tayyor. Mashina o‘tadimi?",
-					cta: "Yashil «Ko‘prikni sinash» tugmasini bosing"
-				}
-			},
-			"bridge-04": {
-				skip: {
-					title: "Material kam!",
-					text: "Bu safar material tanqis. B va D ni o‘tkazib yuboring: uzun bo‘laklar materialni tejaydi."
-				},
-				road: {
-					title: "Uzun bo‘laklar",
-					text: "Yo‘lni A dan C ga, keyin C dan E ga ulang.",
-					cta: "A–C va C–E ni ulang"
-				}
-			},
-			"bridge-07": { news: {
-				title: "Tayanch pastda!",
-				text: "F nuqta endi yo‘lning tagida. Pastdan qurilgan uchburchaklar ham ko‘prikni mustahkamlaydi."
-			} },
-			"bridge-10": { news: {
-				title: "Ikkita tayanch nuqta",
-				text: "Endi F va G bor: F chap yarmiga, G o‘ng yarmiga yordam beradi."
-			} },
-			"bridge-12": { news: {
-				title: "Yo‘l qisman tayyor",
-				text: "A–B va D–E yo‘llari oldindan qurilgan. Ularga material ketmaydi. O‘rtasini o‘zingiz quring."
-			} },
-			"bridge-17": { news: {
-				title: "Tayanchlar tayyor",
-				text: "A–F va E–H tayanchlari oldindan qurilgan, material ketmaydi. Qolgan yo‘l nuqtalarini shu tayanchlarga ulang."
-			} }
-		}
+// src/games/bridge-master/scene/truckMotion.js
+var TRUCK = {
+	width: 560,
+	hubs: [109, 369],
+	axleY: 306,
+	radius: 58
+};
+var clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+function distanceFraction(t, stopping) {
+	const ramp = .18;
+	const end = stopping ? ramp : 0;
+	const area = 1 - (ramp + end) / 2;
+	if (t < ramp) return t * t / (2 * ramp * area);
+	if (t > 1 - end) return 1 - (1 - t) ** 2 / (2 * end * area);
+	return (t - ramp / 2) / area;
+}
+function heightAt(path, x) {
+	if (x <= path[0].x) return path[0].y;
+	for (let i = 1; i < path.length; i++) {
+		const a = path[i - 1], b = path[i];
+		if (x <= b.x) return a.y + (b.y - a.y) * (x - a.x) / (b.x - a.x);
 	}
-};
-// src/games/bridge-master/i18n/ru.js
-var ru = {
-	brand: "Bridge Master",
-	academy: "JUNIOR · GAMELAB",
-	edition: "СТРОЙ. ПРОВЕРЯЙ. ОТКРЫВАЙ.",
-	workshop: "Мастерская строителей",
-	levelProgress: "Путь по уровням",
-	remaining: "Осталось материала",
-	yourGoal: "ЗАДАНИЕ НА СЕГОДНЯ",
-	goalBody: "Соедините два берега. Постройте прочный мост и доведите машину до цели.",
-	keyboardHint: "Ctrl + Z — отмена · Delete — удалить",
-	sceneTitle: "Строительная площадка",
-	sceneDetail: "Соединяйте точки. Проверяйте идею.",
-	nextStep: "СЛЕДУЮЩИЙ ШАГ",
-	buildFeedback: "НЕМНОГО ПОПРАВИМ",
-	adventureStart: "ПРИКЛЮЧЕНИЕ НАЧИНАЕТСЯ ЗДЕСЬ",
-	buildTools: "ИНСТРУМЕНТЫ СТРОЙКИ",
-	toolDescriptions: {
-		road: "Чтобы ехала машина",
-		support: "Чтобы мост держался"
-	},
-	leave: "Назад",
-	toolShort: {
-		undo: "Назад",
-		remove: "Удалить",
-		redo: "Вперёд"
-	},
-	yourJourney: "КАЖДЫЙ УРОВЕНЬ — НОВАЯ ИДЕЯ.",
-	previousPage: "Предыдущая страница",
-	nextPage: "Следующая страница",
-	levelPages: "Страницы уровней",
-	currentLevel: "Текущий",
-	levelComplete: "УРОВЕНЬ ПРОЙДЕН",
-	tryAgain: "КАЖДАЯ ПОПЫТКА — НОВЫЙ ОПЫТ",
-	activeTime: "Активное время",
-	seconds: "сек.",
-	collection: "Инженерное приключение",
-	worldName: "АЛЬПИЙСКАЯ ДОЛИНА · СТРОЙ. ПРОВЕРЯЙ. ОТКРЫВАЙ.",
-	webglError: "Не удалось открыть 3D-сцену. Включите аппаратное ускорение в браузере и обновите страницу.",
-	subtitle: "Каждый великий мост начинается с первой балки.",
-	level: "Уровень",
-	levels: "Уровни",
-	material: "Материал",
-	materialLabel: "Расход материала",
-	target: "Цель на 3 звезды",
-	road: "Дорога",
-	support: "Опора",
-	undo: "Отменить действие",
-	remove: "Удалить выбранный отрезок",
-	redo: "Вернуть отменённое действие",
-	test: "Проверить мост",
-	pause: "Пауза",
-	resume: "Продолжить",
-	soundOn: "Включить звук",
-	soundOff: "Выключить звук",
-	start: "Начать стройку",
-	next: "Следующий уровень",
-	replay: "Сыграть ещё",
-	retry: "Улучшить мост",
-	exit: "Выйти из игры",
-	close: "Закрыть",
-	introTitle: "Маленький строитель, большие идеи.",
-	introBody: "Соединяйте точки, стройте мост и проведите машину на другой берег.",
-	introSteps: [
-		"Выберите первую точку",
-		"Соедините со следующей точкой",
-		"Проверьте готовый мост"
-	],
-	paused: "Отдохнём немного?",
-	pausedBody: "Ваш мост на месте. Продолжим, когда будете готовы.",
-	success: "Отличный мост!",
-	successBody: "Машина доехала до цели. У вас получилось!",
-	failed: "Есть другое решение!",
-	failedBody: "Отмеченное место слабое. Добавьте треугольную опору и проверьте снова.",
-	failureReasons: {
-		roadGap: "Машина не смогла проехать там, где дорога прерывается. Продолжите дорогу и попробуйте снова.",
-		noSupport: "Опор не хватило — мост не выдержал нагрузку. Добавьте опоры и попробуйте снова."
-	},
-	score: "Очки",
-	stability: "Прочность",
-	attempts: "Попытка",
-	used: "Потрачено",
-	hintFirst: "Нажмите точку A, затем точку B.",
-	hintNext: "Продолжайте дорогу — соединяйте соседние точки.",
-	hintTest: "Дорога готова! Теперь проверьте мост.",
-	hintSupport: "Постройте дорогу. В режиме «Опора» соединяйте верхние точки.",
-	levelHints: {
-		"bridge-04": "Точки B и D использовать не обязательно. «Дорога»: A–C, C–E. «Опора»: A–F, C–F, E–F. Не ставьте дорогу через B и D — иначе им тоже понадобятся опоры.",
-		"bridge-06": "Внутренние точки наклонной дороги тоже соедините с верхней опорой.",
-		"bridge-07": "Точка F ниже дороги. Треугольники, построенные снизу, тоже укрепляют мост.",
-		"bridge-08": "На подъёме и спуске дороги стройте треугольники.",
-		"bridge-09": "Не забудьте соединить с верхней опорой и самую низкую точку дороги.",
-		"bridge-10": "F помогает левой половине, G — правой. Средняя точка может связать обе опоры.",
-		"bridge-11": "Опоры не обязаны быть на одной высоте. Укрепите каждый участок дороги.",
-		"bridge-12": "Дороги A–B и D–E уже готовы. Они не расходуют ваш материал; постройте середину и опоры.",
-		"bridge-13": "Две нижние опоры соединят левую и правую половины моста.",
-		"bridge-14": "Длинные отрезки ограничены. Используйте соседние точки дороги и ближайшие опоры.",
-		"bridge-15": "Крайние опоры держат берега, а средняя объединяет центральную дорогу.",
-		"bridge-16": "Центральный узел G расположен низко. Укрепите середину перевала снизу, а края — сверху.",
-		"bridge-17": "Опоры A–F и E–H уже построены. Подключите к этой системе остальные точки дороги.",
-		"bridge-18": "Включите каждый отрезок дороги в треугольник. На лишние опоры материала мало.",
-		"bridge-19": "Использовать все узлы не обязательно. Пропустите B и D и попробуйте короткую систему опор через H.",
-		"bridge-20": "Соберите всё, чему научились: три опоры, цельная дорога и точный план без лишних отрезков."
-	},
-	chooseNext: "Теперь выберите вторую точку.",
-	selectedEdge: "Отрезок выбран. Его можно удалить.",
-	testing: "Мост проходит испытание…",
-	building: "Режим стройки",
-	ready: "Готовы?",
-	startFlag: "СТАРТ",
-	finishFlag: "ФИНИШ",
-	wood: "Дерево",
-	singleMaterial: "Один материал. Бесконечные идеи.",
-	legendAnchor: "Прочная опора",
-	legendNode: "Точка соединения",
-	legendRoad: "Дорога для машины",
-	footer: "Приключение, построенное на математике",
-	local: "Автономная демо-версия",
-	chooseLevel: "Выберите приключение",
-	chooseLevelBody: "Каждый уровень — новая идея. Начинайте с любого.",
-	exited: "До новых встреч!",
-	exitBody: "Мы всегда готовы вернуться к вашим мостам.",
-	back: "Вернуться в игру",
-	configError: "Не удалось открыть уровень. Проверьте конфигурацию.",
-	node: (id) => `Точка ${id.toUpperCase()}`,
-	edge: (a, b) => `Отрезок ${a.toUpperCase()}–${b.toUpperCase()}`,
-	levelLabel: (i, title) => `Уровень ${i}: ${title}`,
-	stars: (n) => `Звёзд: ${n}`,
-	messages: {
-		unknownNode: "Эта точка не найдена.",
-		sameNode: "Выберите другую точку.",
-		invalidType: "Такого типа материала нет.",
-		duplicate: "Эти точки уже соединены.",
-		roadOnly: "Дорогу можно строить только между точками дороги.",
-		zeroLength: "Неверная длина отрезка.",
-		tooLong: "Этот отрезок слишком длинный. Выберите точку поближе.",
-		budget: "Материала не хватает. Уберите один отрезок или выберите путь короче.",
-		roadGap: "Дорога пока прервана. Полностью соедините два берега.",
-		noSupport: "Дороге нужна опора. Свяжите внутренние точки дороги с берегом через опоры.",
-		invalidConfig: "Данные уровня неверны.",
-		invalidGraph: "Данные моста неверны."
-	},
-	levelTexts: {
-		"bridge-01": {
-			title: "Первый мост",
-			subtitle: "Соедините два берега"
-		},
-		"bridge-02": {
-			title: "Сила опоры",
-			subtitle: "Дайте дороге прочную опору"
-		},
-		"bridge-03": {
-			title: "Тайна треугольника",
-			subtitle: "Треугольники укрепляют мост"
-		},
-		"bridge-04": {
-			title: "Мудрый строитель",
-			subtitle: "Меньше материала — лучше решение"
-		},
-		"bridge-05": {
-			title: "Новые вершины",
-			subtitle: "Найдите путь среди высот"
-		},
-		"bridge-06": {
-			title: "Дорога вниз",
-			subtitle: "Укрепите каждый отрезок склона"
-		},
-		"bridge-07": {
-			title: "Нижняя опора",
-			subtitle: "Попробуйте построить опору под дорогой"
-		},
-		"bridge-08": {
-			title: "Мягкий перевал",
-			subtitle: "Объедините подъём и спуск в один мост"
-		},
-		"bridge-09": {
-			title: "У подножия долины",
-			subtitle: "Удержите дорогу над впадиной"
-		},
-		"bridge-10": {
-			title: "Два крыла",
-			subtitle: "Дайте каждой половине моста свою опору"
-		},
-		"bridge-11": {
-			title: "Горная дорога",
-			subtitle: "Соедините опоры разной высоты"
-		},
-		"bridge-12": {
-			title: "Продолжи стройку",
-			subtitle: "Соедините готовые участки дороги"
-		},
-		"bridge-13": {
-			title: "Помощь снизу",
-			subtitle: "Укрепите дорогу двумя нижними узлами"
-		},
-		"bridge-14": {
-			title: "Неровные берега",
-			subtitle: "Постройте неровную дорогу короткими отрезками"
-		},
-		"bridge-15": {
-			title: "Три опоры",
-			subtitle: "Распределите задачу между тремя узлами опоры"
-		},
-		"bridge-16": {
-			title: "Мастер перевала",
-			subtitle: "Используйте верхние и нижние опоры вместе"
-		},
-		"bridge-17": {
-			title: "Готовый фундамент",
-			subtitle: "Разумно используйте уже построенные опоры"
-		},
-		"bridge-18": {
-			title: "Цепь высот",
-			subtitle: "Постройте цельную систему опор на трёх высотах"
-		},
-		"bridge-19": {
-			title: "Бережливая дорога",
-			subtitle: "Отбросьте лишние узлы и сэкономьте материал"
-		},
-		"bridge-20": {
-			title: "Мастер-инженер",
-			subtitle: "Последний мост: точный план, прочный результат"
-		}
-	},
-	save: {
-		label: "Состояние сохранения",
-		start: "Начало",
-		result: "Результат",
-		idle: "Ещё не сохранено",
-		saving: "Сохранение…",
-		queued: "Ожидает отправки",
-		saved: "Сохранено",
-		error: "Не сохранено",
-		retry: "Повторить отправку",
-		panelTitle: "Состояние сохранения",
-		panelBody: "Каждая попытка сохраняется отдельно. Несохранённые можно отправить повторно.",
-		pending: (n) => `Не сохранено результатов: ${n}`,
-		outcomes: {
-			success: "Успешно",
-			failure: "Неудачно",
-			aborted: "Прервано",
-			active: "Идёт"
-		},
-		attemptRow: (n, level) => `Попытка ${n} · ${level}`
-	},
-	intro: {
-		title: "Bridge Master",
-		hello: "Привет!",
-		lead: "Постройте мост между двумя берегами, проведите машину на другую сторону и соберите 3 звезды!",
-		howTitle: "Как играть?",
-		steps: [
-			{
-				title: "Соединяйте точки",
-				text: "Нажмите две точки подряд — появится отрезок дороги."
-			},
-			{
-				title: "Добавьте опоры",
-				text: "Треугольники делают мост прочным и экономным."
-			},
-			{
-				title: "Проверьте мост",
-				text: "Если машина проедет на другой берег — уровень пройден."
-			}
-		],
-		facts: [
-			{
-				value: "20",
-				label: "уровней"
-			},
-			{
-				value: "3",
-				label: "звезды"
-			},
-			{
-				value: "∞",
-				label: "попыток"
-			}
-		],
-		mathLine: "Длина, треугольники и расчёт материала — всё прямо в игре.",
-		levelBadge: (n, total) => `УРОВЕНЬ ${n} / ${total}`,
-		budget: "Материал",
-		starGoal: "Для 3 звёзд",
-		tip: "Подсказка"
-	},
-	tour: {
-		label: "Обучение по игре",
-		skip: "Пропустить",
-		next: "Понятно",
-		fresh: "НОВОЕ!",
-		stepOf: (n, total) => `${n} / ${total}`,
-		lessons: {
-			"bridge-01": {
-				goal: {
-					title: "Строим мост!",
-					text: "Мы построим мост с левого берега (A) на правый (E). Машина проедет по нему."
-				},
-				level: {
-					title: "Это уровень",
-					text: "Здесь номер и название уровня. Всего 20 уровней. Кнопкой слева можно выбрать любой."
-				},
-				budget: {
-					title: "Материал — ваш кошелёк",
-					text: "Каждый кусок дороги тратит материал. Когда он закончится, новый кусок не добавить. Потратите меньше числа внизу — получите 3 звезды!"
-				},
-				tools: {
-					title: "Два инструмента",
-					text: "Жёлтая кнопка — «Дорога»: часть, по которой едет машина, она выбрана сейчас. Синяя кнопка — «Опора»: она держит мост и понадобится на следующем уровне."
-				},
-				pickFirst: {
-					title: "Шаг 1: точка A",
-					text: "Начнём дорогу с левого берега.",
-					cta: "Нажмите точку A"
-				},
-				pickSecond: {
-					title: "Шаг 2: точка B",
-					text: "Теперь дотянем дорогу до B. Смотрите, между A и B появится дорога!",
-					cta: "Нажмите точку B"
-				},
-				edit: {
-					title: "Ошиблись? Не беда!",
-					text: "«Назад» (↶) отменяет последний шаг. «Вперёд» (↷) возвращает отменённое. «Удалить» (корзина) убирает выбранный кусок. Материал вернётся."
-				},
-				road: {
-					title: "Дорога до конца",
-					text: "Продолжайте так же. Каждый раз нажимайте две точки подряд.",
-					cta: "Соедините B–C, C–D и D–E"
-				},
-				controls: {
-					title: "Звук и пауза",
-					text: "Здесь включается звук. Пауза останавливает игру, а мост остаётся на месте."
-				},
-				test: {
-					title: "Проверим?",
-					text: "Дорога готова! Сможет ли машина проехать? Давайте проверим!",
-					cta: "Нажмите зелёную кнопку «Проверить мост»"
-				}
-			},
-			"bridge-02": {
-				new: {
-					title: "Новое: опорная точка!",
-					text: "Смотрите, в воздухе появилась точка F. Это опорная точка: она держит дорогу сверху."
-				},
-				road: {
-					title: "Сначала дорога",
-					text: "Дорогу строим из двух кусков: от A до B, потом от B до E.",
-					cta: "Соедините A–B и B–E"
-				},
-				tool: {
-					title: "Инструмент «Опора»",
-					text: "Теперь выберем «Опору». Этим инструментом строятся линии, которые держат мост.",
-					cta: "Нажмите синюю кнопку «Опора»"
-				},
-				supports: {
-					title: "Спускаем верёвки с F",
-					text: "Соедините F с A, B и E. Будто с F свисают три верёвки.",
-					cta: "Соедините F–A, F–B и F–E"
-				},
-				triangles: {
-					title: "Треугольники!",
-					text: "Видите? Получились жёлтые треугольники. Треугольник — самая прочная форма, поэтому мост не упадёт."
-				},
-				test: {
-					title: "Проверяем!",
-					text: "Мост готов. Поможет ли опора?",
-					cta: "Нажмите зелёную кнопку «Проверить мост»"
-				}
-			},
-			"bridge-03": {
-				idea: {
-					title: "Секрет треугольников",
-					text: "Дорога стала длиннее: четыре куска. Секрет такой: если под каждым куском есть треугольник, мост прочный!"
-				},
-				road: {
-					title: "Постройте дорогу",
-					text: "Сначала соедините четыре куска дороги: A–B, B–C, C–D и D–E.",
-					cta: "Соедините дорогу от A до E"
-				},
-				tool: {
-					title: "Переходим к опорам",
-					text: "Теперь выберите инструмент «Опора».",
-					cta: "Нажмите синюю кнопку «Опора»"
-				},
-				fan: {
-					title: "От F во все стороны",
-					text: "Соедините F с каждой точкой дороги. Две соседние точки и F дают один треугольник.",
-					cta: "Соедините F с A, B, C, D и E"
-				},
-				triangles: {
-					title: "Четыре треугольника!",
-					text: "Вот и секрет: под каждым куском дороги есть треугольник. Мост очень прочный!"
-				},
-				star: {
-					title: "Будьте экономны",
-					text: "Для 3 звёзд расход материала не должен превышать это число. Не добавляйте лишнего!"
-				},
-				test: {
-					title: "Проверяем!",
-					text: "Треугольники готовы. Проедет ли машина?",
-					cta: "Нажмите зелёную кнопку «Проверить мост»"
-				}
-			},
-			"bridge-04": {
-				skip: {
-					title: "Материала мало!",
-					text: "В этот раз материала не хватает. Пропустите B и D: длинные куски экономят материал."
-				},
-				road: {
-					title: "Длинные куски",
-					text: "Соедините дорогу от A до C, а потом от C до E.",
-					cta: "Соедините A–C и C–E"
-				}
-			},
-			"bridge-07": { news: {
-				title: "Опора внизу!",
-				text: "Точка F теперь под дорогой. Треугольники снизу тоже делают мост прочнее."
-			} },
-			"bridge-10": { news: {
-				title: "Две опорные точки",
-				text: "Теперь есть F и G: F помогает левой половине, G — правой."
-			} },
-			"bridge-12": { news: {
-				title: "Дорога частично готова",
-				text: "Дороги A–B и D–E уже построены, материал на них не тратится. Середину стройте сами."
-			} },
-			"bridge-17": { news: {
-				title: "Опоры уже готовы",
-				text: "Опоры A–F и E–H уже построены, материал не тратится. Соедините остальные точки дороги с этими опорами."
-			} }
-		}
+	return path.at(-1).y;
+}
+function truckMotion(start, finish, view, run, progress = 0) {
+	const bank = Math.min(start.x + view.ox / view.k, (view.width - view.ox) / view.k - finish.x);
+	const width = Math.min(176, bank * .9);
+	const scale = width / TRUCK.width;
+	const halfBase = (TRUCK.hubs[1] - TRUCK.hubs[0]) * scale / 2;
+	const radius = TRUCK.radius * scale;
+	const gap = Math.min(40, (bank - width) / 2);
+	const from = start.x - (TRUCK.width - 239) * scale - gap;
+	const failed = run?.outcome.status === "failed";
+	const limit = failed ? run.failureAtMs / run.durationMs : 1;
+	const path = run?.path.length ? run.path.map(toStage) : [start, finish];
+	const gapFailure = failed && run.outcome.reasonCode === "roadGap";
+	const to = failed ? gapFailure ? path.at(-1).x - halfBase : toStage(getVehiclePose(run, limit)).x : finish.x + 239 * scale + gap;
+	const t = distanceFraction(clamp(progress / limit, 0, 1), !failed);
+	const x = from + (to - from) * t;
+	let dx = halfBase, rear, front, angle;
+	for (let i = 0; i < 3; i++) {
+		rear = heightAt(path, x - dx);
+		front = heightAt(path, x + dx);
+		angle = Math.atan2(front - rear, 2 * dx);
+		dx = halfBase * Math.cos(angle);
 	}
-};
-// src/games/bridge-master/i18n/en.js
-var en = {
-	brand: "Bridge Master",
-	academy: "JUNIOR · GAMELAB",
-	edition: "BUILD. TEST. DISCOVER.",
-	workshop: "Builders' workshop",
-	levelProgress: "Progress through levels",
-	remaining: "Material left",
-	yourGoal: "TODAY'S MISSION",
-	goalBody: "Connect the two banks. Build a strong bridge and get the car to the finish.",
-	keyboardHint: "Ctrl + Z — undo · Delete — remove",
-	sceneTitle: "Building site",
-	sceneDetail: "Connect the points. Test your idea.",
-	nextStep: "NEXT STEP",
-	buildFeedback: "LET'S ADJUST A BIT",
-	adventureStart: "THE ADVENTURE STARTS HERE",
-	buildTools: "BUILDING TOOLS",
-	toolDescriptions: {
-		road: "For the car to drive on",
-		support: "To hold the bridge up"
-	},
-	leave: "Back",
-	toolShort: {
-		undo: "Undo",
-		remove: "Remove",
-		redo: "Redo"
-	},
-	yourJourney: "EVERY LEVEL — A NEW IDEA.",
-	previousPage: "Previous page",
-	nextPage: "Next page",
-	levelPages: "Level pages",
-	currentLevel: "Current",
-	levelComplete: "LEVEL COMPLETE",
-	tryAgain: "EVERY TRY — NEW EXPERIENCE",
-	activeTime: "Active time",
-	seconds: "sec",
-	collection: "Engineering adventure",
-	worldName: "ALPINE VALLEY · BUILD. TEST. DISCOVER.",
-	webglError: "The 3D scene could not be opened. Turn on hardware acceleration in your browser and reload the page.",
-	subtitle: "Every great bridge starts with a first beam.",
-	level: "Level",
-	levels: "Levels",
-	material: "Material",
-	materialLabel: "Material used",
-	target: "3-star target",
-	road: "Road",
-	support: "Support",
-	undo: "Undo last action",
-	remove: "Remove selected segment",
-	redo: "Redo the undone step",
-	test: "Test the bridge",
-	pause: "Pause",
-	resume: "Resume",
-	soundOn: "Turn sound on",
-	soundOff: "Turn sound off",
-	start: "Start building",
-	next: "Next level",
-	replay: "Play again",
-	retry: "Improve the bridge",
-	exit: "Exit the game",
-	close: "Close",
-	introTitle: "Little builder, big ideas.",
-	introBody: "Connect the points, build a bridge and drive the car to the other bank.",
-	introSteps: [
-		"Pick the first point",
-		"Connect it to the next point",
-		"Test the finished bridge"
-	],
-	paused: "Take a short break?",
-	pausedBody: "Your bridge is right here. We'll continue when you're ready.",
-	success: "Great bridge!",
-	successBody: "The car reached the finish. You did it!",
-	failed: "There's another solution!",
-	failedBody: "The marked spot is weak. Add a triangle support and test again.",
-	failureReasons: {
-		roadGap: "The car couldn't cross where the road breaks. Continue the road and try again.",
-		noSupport: "Not enough support — the bridge couldn't carry the load. Add supports and try again."
-	},
-	score: "Score",
-	stability: "Strength",
-	attempts: "Attempt",
-	used: "Used",
-	hintFirst: "Tap point A, then point B.",
-	hintNext: "Keep building the road — connect neighbouring points.",
-	hintTest: "The road is ready! Now test the bridge.",
-	hintSupport: "Build the road. In Support mode, connect the upper points.",
-	levelHints: {
-		"bridge-04": "You don't have to use points B and D. Road: A–C, C–E. Support: A–F, C–F, E–F. Don't route the road through B and D — otherwise they need supports too.",
-		"bridge-06": "Connect the inner points of the sloping road to the upper support as well.",
-		"bridge-07": "Point F is below the road. Triangles built from below strengthen the bridge too.",
-		"bridge-08": "Make triangles along the rising and falling parts of the road.",
-		"bridge-09": "Don't forget to connect the lowest road point to the upper support.",
-		"bridge-10": "F helps the left half, G helps the right half. The middle point can link both supports.",
-		"bridge-11": "Supports don't have to be at the same height. Strengthen every part of the road.",
-		"bridge-12": "Roads A–B and D–E are already built. They don't cost your material; build the middle and the supports.",
-		"bridge-13": "Use the two lower supports to join the left and right halves of the bridge.",
-		"bridge-14": "Long segments are limited. Use neighbouring road points and nearby supports.",
-		"bridge-15": "The outer supports hold the banks, and the middle one unites the central road.",
-		"bridge-16": "The central node G is low. Strengthen the middle of the pass from below and both ends from above.",
-		"bridge-17": "Supports A–F and E–H are already built. Connect the remaining road points to that system.",
-		"bridge-18": "Put every road segment into a triangle. There is little material for extra supports.",
-		"bridge-19": "You don't need every node. Skip B and D and try a shorter support system through H.",
-		"bridge-20": "Bring together what you've learned: three supports, a complete road and an exact plan with no extra segments."
-	},
-	chooseNext: "Now pick the second point.",
-	selectedEdge: "Segment selected. You can remove it.",
-	testing: "The bridge is being tested…",
-	building: "Building mode",
-	ready: "Ready?",
-	startFlag: "START",
-	finishFlag: "FINISH",
-	wood: "Wood",
-	singleMaterial: "One material. Endless ideas.",
-	legendAnchor: "Solid anchor",
-	legendNode: "Connection point",
-	legendRoad: "Road for the car",
-	footer: "An adventure built with mathematics",
-	local: "Standalone demo",
-	chooseLevel: "Choose your adventure",
-	chooseLevelBody: "Every level is a new idea. Start wherever you like.",
-	exited: "See you soon!",
-	exitBody: "We're always ready to get back to your bridges.",
-	back: "Back to the game",
-	configError: "This level could not be opened. Check the configuration.",
-	node: (id) => `Point ${id.toUpperCase()}`,
-	edge: (a, b) => `Segment ${a.toUpperCase()}–${b.toUpperCase()}`,
-	levelLabel: (i, title) => `Level ${i}: ${title}`,
-	stars: (n) => `${n} ${n === 1 ? "star" : "stars"}`,
-	messages: {
-		unknownNode: "That point was not found.",
-		sameNode: "Pick a different point.",
-		invalidType: "That material type doesn't exist.",
-		duplicate: "These points are already connected.",
-		roadOnly: "Build the road only between road points.",
-		zeroLength: "The segment length is not valid.",
-		tooLong: "That segment is too long. Pick a closer point.",
-		budget: "Not enough material. Remove a segment or choose a shorter route.",
-		roadGap: "The road is still broken. Connect the two banks completely.",
-		noSupport: "The road needs support. Connect the inner road points to the bank through supports.",
-		invalidConfig: "The level data is not valid.",
-		invalidGraph: "The bridge data is not valid."
-	},
-	levelTexts: {
-		"bridge-01": {
-			title: "First Bridge",
-			subtitle: "Connect the two banks"
-		},
-		"bridge-02": {
-			title: "Power of Support",
-			subtitle: "Give the road a strong support"
-		},
-		"bridge-03": {
-			title: "Triangle Secret",
-			subtitle: "Triangles make a bridge strong"
-		},
-		"bridge-04": {
-			title: "Smart Builder",
-			subtitle: "Less material, a better solution"
-		},
-		"bridge-05": {
-			title: "New Heights",
-			subtitle: "Find a path between the heights"
-		},
-		"bridge-06": {
-			title: "Road Downhill",
-			subtitle: "Strengthen every segment of the slope"
-		},
-		"bridge-07": {
-			title: "Support from Below",
-			subtitle: "Try building the support under the road"
-		},
-		"bridge-08": {
-			title: "Gentle Pass",
-			subtitle: "Join the climb and the descent in one bridge"
-		},
-		"bridge-09": {
-			title: "Valley Slope",
-			subtitle: "Hold up the road across the dip"
-		},
-		"bridge-10": {
-			title: "Two Wings",
-			subtitle: "Give each half of the bridge its own support"
-		},
-		"bridge-11": {
-			title: "Mountain Road",
-			subtitle: "Join supports of different heights"
-		},
-		"bridge-12": {
-			title: "Keep Building",
-			subtitle: "Connect the ready-made road pieces"
-		},
-		"bridge-13": {
-			title: "Help from Below",
-			subtitle: "Strengthen the road with two lower nodes"
-		},
-		"bridge-14": {
-			title: "Uneven Banks",
-			subtitle: "Build an uneven road with short segments"
-		},
-		"bridge-15": {
-			title: "Three Supports",
-			subtitle: "Share the job between three support nodes"
-		},
-		"bridge-16": {
-			title: "Pass Master",
-			subtitle: "Use upper and lower supports together"
-		},
-		"bridge-17": {
-			title: "Ready Foundation",
-			subtitle: "Make smart use of the pre-built supports"
-		},
-		"bridge-18": {
-			title: "Chain of Heights",
-			subtitle: "Build a continuous support system at three heights"
-		},
-		"bridge-19": {
-			title: "Thrifty Road",
-			subtitle: "Drop unneeded nodes and save material"
-		},
-		"bridge-20": {
-			title: "Master Engineer",
-			subtitle: "The final bridge: an exact plan, a strong result"
-		}
-	},
-	save: {
-		label: "Save status",
-		start: "Start",
-		result: "Result",
-		idle: "Not saved yet",
-		saving: "Saving…",
-		queued: "Waiting to send",
-		saved: "Saved",
-		error: "Not saved",
-		retry: "Retry saving",
-		panelTitle: "Save status",
-		panelBody: "Every attempt is saved separately. You can resend the ones that didn't save.",
-		pending: (n) => `${n} ${n === 1 ? "result" : "results"} not saved`,
-		outcomes: {
-			success: "Succeeded",
-			failure: "Failed",
-			aborted: "Stopped",
-			active: "In progress"
-		},
-		attemptRow: (n, level) => `Attempt ${n} · ${level}`
-	},
-	intro: {
-		title: "Bridge Master",
-		hello: "Hi!",
-		lead: "Build a bridge between two banks, drive the car across and collect 3 stars!",
-		howTitle: "How to play",
-		steps: [
-			{
-				title: "Connect the points",
-				text: "Tap two points in a row — a road segment appears."
-			},
-			{
-				title: "Add supports",
-				text: "Triangles make the bridge strong and thrifty."
-			},
-			{
-				title: "Test the bridge",
-				text: "If the car reaches the other bank, the level is complete."
-			}
-		],
-		facts: [
-			{
-				value: "20",
-				label: "levels"
-			},
-			{
-				value: "3",
-				label: "stars"
-			},
-			{
-				value: "∞",
-				label: "tries"
-			}
-		],
-		mathLine: "Length, triangles and material budgeting — all inside the game.",
-		levelBadge: (n, total) => `LEVEL ${n} / ${total}`,
-		budget: "Material",
-		starGoal: "For 3 stars",
-		tip: "Tip"
-	},
-	tour: {
-		label: "Game tutorial",
-		skip: "Skip",
-		next: "Got it",
-		fresh: "NEW!",
-		stepOf: (n, total) => `${n} / ${total}`,
-		lessons: {
-			"bridge-01": {
-				goal: {
-					title: "Let’s build a bridge!",
-					text: "We will build a bridge from the left bank (A) to the right bank (E). The car will drive across it."
-				},
-				level: {
-					title: "This is the level",
-					text: "Here you see the level number and name. There are 20 levels in all. The button on the left lets you pick any level."
-				},
-				budget: {
-					title: "Material is your wallet",
-					text: "Every piece of road uses material. When it runs out, you cannot add more pieces. Use less than the number below and you earn 3 stars!"
-				},
-				tools: {
-					title: "Two tools",
-					text: "The yellow button is “Road”: the part the car drives on, and it is chosen now. The blue button is “Support”: it holds the bridge up, and you will need it in the next level."
-				},
-				pickFirst: {
-					title: "Step 1: point A",
-					text: "We start the road on the left bank.",
-					cta: "Tap point A"
-				},
-				pickSecond: {
-					title: "Step 2: point B",
-					text: "Now we stretch the road to B. Look, a road appears between A and B!",
-					cta: "Tap point B"
-				},
-				edit: {
-					title: "Made a mistake? No problem!",
-					text: "“Undo” (↶) takes back your last step. “Redo” (↷) puts back what you undid. “Remove” (bin) deletes the chosen piece. The material comes back."
-				},
-				road: {
-					title: "Finish the road",
-					text: "Keep going the same way. Each time, tap two points one after the other.",
-					cta: "Connect B–C, C–D and D–E"
-				},
-				controls: {
-					title: "Sound and pause",
-					text: "Turn the sound on here. Pause stops the game and your bridge stays where it is."
-				},
-				test: {
-					title: "Shall we test it?",
-					text: "The road is ready! Can the car drive across? Let’s find out!",
-					cta: "Tap the green “Test the bridge” button"
-				}
-			},
-			"bridge-02": {
-				new: {
-					title: "New: a support point!",
-					text: "Look, a point F has appeared in the air. It is a support point: it holds the road up from above."
-				},
-				road: {
-					title: "Road first",
-					text: "We build the road in two pieces: from A to B, then from B to E.",
-					cta: "Connect A–B and B–E"
-				},
-				tool: {
-					title: "The Support tool",
-					text: "Now we choose “Support”. With this tool we build the lines that hold the bridge up.",
-					cta: "Tap the blue “Support” button"
-				},
-				supports: {
-					title: "Lower ropes from F",
-					text: "Connect F to A, B and E. It is like three ropes hanging down from F.",
-					cta: "Connect F–A, F–B and F–E"
-				},
-				triangles: {
-					title: "Triangles!",
-					text: "See that? Yellow triangles appeared. A triangle is the strongest shape, so the bridge will not fall."
-				},
-				test: {
-					title: "Let’s test it!",
-					text: "The bridge is ready. Will the support help?",
-					cta: "Tap the green “Test the bridge” button"
-				}
-			},
-			"bridge-03": {
-				idea: {
-					title: "The triangle secret",
-					text: "The road is longer now: four pieces. Here is the secret: when every piece has a triangle under it, the bridge is strong!"
-				},
-				road: {
-					title: "Build the road",
-					text: "First connect the four road pieces: A–B, B–C, C–D and D–E.",
-					cta: "Connect the road from A to E"
-				},
-				tool: {
-					title: "On to supports",
-					text: "Now choose the “Support” tool.",
-					cta: "Tap the blue “Support” button"
-				},
-				fan: {
-					title: "From F in every direction",
-					text: "Connect F to every road point. Two neighbouring points and F make one triangle.",
-					cta: "Connect F to A, B, C, D and E"
-				},
-				triangles: {
-					title: "Four triangles!",
-					text: "There is the secret: every piece of road has a triangle under it. The bridge is very strong!"
-				},
-				star: {
-					title: "Save material",
-					text: "For 3 stars, keep the material used below this number. Do not add extra pieces!"
-				},
-				test: {
-					title: "Let’s test it!",
-					text: "The triangles are ready. Will the car make it?",
-					cta: "Tap the green “Test the bridge” button"
-				}
-			},
-			"bridge-04": {
-				skip: {
-					title: "Not much material!",
-					text: "This time material is short. Skip B and D: long pieces save material."
-				},
-				road: {
-					title: "Long pieces",
-					text: "Connect the road from A to C, then from C to E.",
-					cta: "Connect A–C and C–E"
-				}
-			},
-			"bridge-07": { news: {
-				title: "The support is below!",
-				text: "Point F is now under the road. Triangles built from below make the bridge strong too."
-			} },
-			"bridge-10": { news: {
-				title: "Two support points",
-				text: "Now there are F and G: F helps the left half, G helps the right half."
-			} },
-			"bridge-12": { news: {
-				title: "Part of the road is built",
-				text: "The roads A–B and D–E are already built and cost no material. Build the middle yourself."
-			} },
-			"bridge-17": { news: {
-				title: "The supports are ready",
-				text: "The supports A–F and E–H are already built and cost no material. Connect the other road points to them."
-			} }
-		}
+	let distance = x - from;
+	for (let i = 1; i < path.length; i++) {
+		const a = path[i - 1], b = path[i];
+		const span = b.x - a.x;
+		distance += clamp((x - a.x) / span, 0, 1) * (Math.hypot(span, b.y - a.y) - span);
 	}
-};
-// src/games/bridge-master/i18n/index.js
-var languages = [
-	"uz",
-	"ru",
-	"en"
-];
-var dictionaries = {
-	uz,
-	ru,
-	en
-};
-var normalizeLang = (lang) => languages.includes(lang) ? lang : "uz";
-function getDictionary(lang, overrides) {
-	const code = normalizeLang(lang);
+	const seam = Math.min(...path.flatMap((p) => [Math.abs(x + dx - p.x), Math.abs(x - dx - p.x)]));
 	return {
-		...uz,
-		...dictionaries[code],
-		...overrides?.[code]
-	};
-}
-var levelText = (level, t) => ({
-	title: t.levelTexts?.[level.id]?.title ?? level.title,
-	subtitle: t.levelTexts?.[level.id]?.subtitle ?? level.subtitle
-});
-// src/games/bridge-master/scene/view.js
-var UNIT = 145 / 140;
-var stageX = (x) => 800 + (x - 400) * UNIT;
-var stageY = (y) => 455 + (y - 300) * UNIT;
-var toStage = (point) => ({
-	x: stageX(point.x),
-	y: stageY(point.y)
-});
-var UNITS = UNIT;
-var BOUNDS = {
-	left: 476,
-	right: 1124,
-	top: 218,
-	bottom: 604
-};
-var clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
-function createView(width, height, insets = {}) {
-	const top = Math.max(0, insets.top ?? 0), bottom = Math.max(0, insets.bottom ?? 0);
-	const free = Math.max(120, height - top - bottom);
-	const w = BOUNDS.right - BOUNDS.left, h = BOUNDS.bottom - BOUNDS.top;
-	const fill = width < 700 ? .72 : (width - 48) / width;
-	const k = clamp(Math.min(width * fill / w, (free - 44) / h), .2, 1.35);
-	const cx = (BOUNDS.left + BOUNDS.right) / 2, cy = (BOUNDS.top + BOUNDS.bottom) / 2;
-	return {
-		width,
-		height,
-		k,
-		ox: width / 2 - cx * k,
-		oy: top + free / 2 - cy * k
-	};
-}
-function projectNode(node, view) {
-	const p = toStage(node);
-	return {
-		x: view.ox + p.x * view.k,
-		y: view.oy + p.y * view.k
-	};
-}
-function visibleStage(view) {
-	return {
-		left: -view.ox / view.k,
-		right: (view.width - view.ox) / view.k,
-		top: -view.oy / view.k,
-		bottom: (view.height - view.oy) / view.k
+		x,
+		y: (rear + front) / 2 + ROAD.contact - radius,
+		scale,
+		angle,
+		radius,
+		spin: distance / radius,
+		suspension: t > 0 && t < 1 ? Math.max(0, 1 - seam / 12) ** 2 : 0
 	};
 }
 // src/games/bridge-master/scene/scene2d.js
@@ -5350,11 +4629,6 @@ var LIP = {
 		y: 96
 	}
 };
-var ROAD = {
-	up: 38,
-	down: 2
-};
-var TRUCK_WIDTH = 176;
 var WORLD = 35 * UNITS;
 var hash = (text) => {
 	let h = 2166136261;
@@ -5586,9 +4860,10 @@ function createScene(host, level) {
 		put("fence", side === "l" ? 560 : 360, back + 14, { w: 190 });
 		put("bush", 170, back + 14, { w: 112 });
 		put("bush", 760, back + 12, { w: 130 });
-		if (side === "l") put("sign", 214, anchor.y - ROAD.up + 6, {
+		if (side === "l") put("sign", 251, anchor.y - ROAD.up + 6, {
 			h: 92,
-			mirror: false
+			mirror: false,
+			className: "sc-sign"
 		});
 		else put("flag", 74, anchor.y - ROAD.up + 6, {
 			h: 140,
@@ -5620,6 +4895,10 @@ function createScene(host, level) {
 			width: `${length}px`,
 			height: `${ROAD.up + ROAD.down}px`
 		});
+		make(g, "div", "sc-abutment", {
+			left: `${anchor.x - (side === "l" ? 51 : 9)}px`,
+			top: `${anchor.y + ROAD.down}px`
+		});
 		return g;
 	}
 	bank("l", A, slabL, topL);
@@ -5632,17 +4911,11 @@ function createScene(host, level) {
 	});
 	world.insertBefore(world.lastChild, world.firstChild);
 	const beams = make(stage, "div", "sc-layer sc-beams");
-	const truckSize = sizeOf("truck");
-	const truckHeight = TRUCK_WIDTH * truckSize.h / truckSize.w;
-	const truck = make(stage, "img", "sc-truck", {
-		left: `-88px`,
-		top: `${-truckHeight}px`,
-		width: `${TRUCK_WIDTH}px`,
-		height: `${truckHeight}px`
-	});
-	truck.src = img("truck");
-	truck.alt = "";
-	truck.draggable = false;
+	const truck = make(stage, "div", "sc-truck");
+	const body = make(truck, "img", "sc-body");
+	body.src = img("truck");
+	body.alt = "";
+	const wheels = TRUCK.hubs.map((x) => make(truck, "div", "sc-wheel", { left: `${x - TRUCK.radius}px` }));
 	const canvas = make(root, "canvas", "sc-fx");
 	const particles = createParticles(canvas);
 	const front = make(root, "div", "sc-front");
@@ -5656,14 +4929,16 @@ function createScene(host, level) {
 		bloom.alt = "";
 		bloom.draggable = false;
 	}
-	let view = null, dpr = 1, edgeNodes = /* @__PURE__ */ new Map(), knownEdges = null, shake = 0, elapsed = 0, previousPose = null, smokeClock = 0, wasBroken = false;
+	let view = null, dpr = 1, edgeNodes = /* @__PURE__ */ new Map(), knownEdges = null, shake = 0, wasBroken = false;
 	const splashed = /* @__PURE__ */ new Set();
 	function resize(next, width, height) {
 		view = next;
 		dpr = Math.min(window.devicePixelRatio || 1, 2);
 		const vis = visibleStage(view);
 		stage.style.transform = `translate(${view.ox}px, ${view.oy}px) scale(${view.k})`;
-		const plateW = Math.max(1700, (vis.right - vis.left) * 1.08 + 120);
+		const skyHeight = horizon - vis.top;
+		const plateW = Math.max(1700, (vis.right - vis.left) * 1.08 + 120, skyHeight * 3.8);
+		clouds.style.transform = `translateY(${-Math.max(0, skyHeight - 470) * .68}px)`;
 		const plateH = plateW * 844 * .42 / 1500;
 		Object.assign(plate.style, {
 			left: `${800 - plateW / 2}px`,
@@ -5703,13 +4978,16 @@ function createScene(host, level) {
 			const length = Math.hypot(b.x - a.x, b.y - a.y), angle = Math.atan2(b.y - a.y, b.x - a.x) * 180 / Math.PI;
 			const road = edge.type === "road";
 			const wrapper = make(beams, "div", `sc-edge sc-edge-${edge.type}`);
+			const span = Math.abs(b.x - a.x);
+			const deck = road ? timberDeck(span, level.difficulty === 1) : null;
+			const width = road ? span + 1 : length + 26;
 			const beam = make(wrapper, "img", `sc-beam ${selectedId === edge.id ? "is-selected" : ""} ${fresh.some((e) => e.id === edge.id) ? "is-new" : ""}`, {
-				width: `${length + 10}px`,
-				height: `${road ? 24 : 26}px`,
-				left: `${-(length + 10) / 2}px`,
-				top: `${road ? -12 : -13}px`
+				width: `${width}px`,
+				height: `${road ? deck.height : 26}px`,
+				left: `${-width / 2}px`,
+				top: `${road ? -ROAD.up : -13}px`
 			});
-			beam.src = svg(road ? "timber-beam-vector" : "steel-beam-vector");
+			beam.src = road ? deck.src : steelGirder(width);
 			beam.alt = "";
 			beam.draggable = false;
 			const mid = {
@@ -5719,10 +4997,8 @@ function createScene(host, level) {
 			edgeNodes.set(edge.id, {
 				wrapper,
 				mid,
-				angle,
 				seed: hash(edge.id),
-				a,
-				b
+				projection: road ? `skewY(${Math.atan((b.y - a.y) / (b.x - a.x))}rad)` : `rotate(${angle}deg)`
 			});
 			if (fresh.some((e) => e.id === edge.id)) for (const end of [a, b]) particles.emit(end, {
 				count: 9,
@@ -5754,42 +5030,17 @@ function createScene(host, level) {
 	}
 	function render(frame, dt = 0) {
 		if (!view) return;
-		elapsed += dt;
 		const animate = (frame.phase === "building" || frame.phase === "testing") && !frame.reducedMotion;
 		root.classList.toggle("is-still", !animate);
-		const pose = frame.pose ?? {
-			x: start.x - 48,
-			y: start.y,
-			angle: 0
-		};
-		const p = toStage(pose);
+		const p = truckMotion(A, E, view, frame.run, frame.run ? frame.progress : 0);
 		const failure = frame.broken ? frame.collapseSeconds : 0;
 		const drop = failure * failure * 7 * WORLD;
-		const travelled = previousPose ? Math.hypot(p.x - previousPose.x, p.y - previousPose.y) : 0;
-		const bob = animate && frame.phase === "testing" && travelled > .02 && !frame.broken ? Math.sin(elapsed * 24) * 1.4 : 0;
-		const truckY = p.y - 8 + drop + bob;
-		truck.style.transform = `translate(${p.x}px, ${truckY}px) rotate(${pose.angle + failure * 43}deg)`;
-		if (previousPose && animate && frame.phase === "testing") {
-			smokeClock += dt;
-			if (travelled > .02 && !frame.broken && smokeClock > .08) {
-				smokeClock = 0;
-				particles.emit({
-					x: p.x - TRUCK_WIDTH * .42,
-					y: p.y - 30
-				}, {
-					count: 1,
-					color: "#eceaf4",
-					speed: 14,
-					up: 1.1,
-					spread: .5,
-					gravity: -20,
-					life: .8,
-					size: 5,
-					grow: true
-				});
-			}
-		}
-		previousPose = p;
+		const truckY = p.y + drop;
+		const truckX = p.x + failure * 85;
+		truck.style.transform = `translate(${truckX}px, ${truckY}px) rotate(${p.angle + failure * .95}rad) scale(${p.scale}) translate(-239px, -306px)`;
+		body.style.transform = `translateY(${animate ? p.suspension * 3 : 0}px)`;
+		for (const wheel of wheels) wheel.style.transform = `rotate(${p.spin}rad)`;
+		truck.classList.toggle("is-falling", !!frame.broken);
 		if (frame.broken && !wasBroken) {
 			shake = frame.reducedMotion ? 0 : .34;
 			splashed.clear();
@@ -5809,11 +5060,11 @@ function createScene(host, level) {
 					if (!frame.reducedMotion) shake = Math.max(shake, .13);
 				}
 			}
-			e.wrapper.style.transform = `translate(${e.mid.x + dx}px, ${e.mid.y + dy}px) rotate(${e.angle - swing * 180 / Math.PI}deg)`;
+			e.wrapper.style.transform = `translate(${e.mid.x + dx}px, ${e.mid.y + dy}px) rotate(${-swing}rad) ${e.projection}`;
 			if (dy > 0) collapsed.push(id);
 		});
 		if (frame.broken && truckY > waterY - 14) {
-			splash("truck", { x: p.x }, 1.3);
+			splash("truck", { x: truckX }, 1.3);
 			if (!frame.reducedMotion) shake = Math.max(shake, .2);
 		}
 		particles.update(dt);
@@ -5821,10 +5072,10 @@ function createScene(host, level) {
 		const jitter = shake > .001 ? shake * shake * 2.4 * WORLD : 0;
 		const jx = (Math.random() - .5) * jitter * view.k, jy = (Math.random() - .5) * jitter * view.k;
 		stage.style.transform = `translate(${view.ox + jx}px, ${view.oy + jy}px) scale(${view.k})`;
-		particles.draw(view, view.width, view.height, dpr);
+		if (!frame.reducedMotion) particles.draw(view, view.width, view.height, dpr);
 		host.dataset.collapsedEdges = JSON.stringify(collapsed);
-		host.dataset.vehicleX = String(pose.x);
-		host.dataset.vehicleY = String(pose.y);
+		host.dataset.vehicleX = String((truckX - 800) / UNITS + 400);
+		host.dataset.vehicleY = String((truckY + p.radius - ROAD.contact - 455) / UNITS + 300);
 	}
 	function dispose() {
 		host.textContent = "";
@@ -5837,8 +5088,8 @@ function createScene(host, level) {
 	};
 }
 // src/games/bridge-master/components/BridgeScene.jsx
-function BridgeScene({ state, edges, dispatch, t, pose, broken = false, collapseSeconds = 0, countdown = 0, tutorialNodeId, hintId, reducedMotion = false, hudTop, hudBottom }) {
-	const container = useRef(null), canvas = useRef(null), world = useRef(null), frame = useRef({}), topRef = useRef(null), bottomRef = useRef(null), previousEdges = useRef(null), projectedRef = useRef(null);
+function BridgeScene({ state, edges, dispatch, t, progress, broken = false, collapseSeconds = 0, countdown = 0, cueNodeId, hintId, reducedMotion = false, hudTop, hudBottom }) {
+	const container = useRef(null), canvas = useRef(null), world = useRef(null), frame = useRef({}), topRef = useRef(null), bottomRef = useRef(null);
 	const [size, setSize] = useState({
 		width: 800,
 		height: 470
@@ -5847,7 +5098,7 @@ function BridgeScene({ state, edges, dispatch, t, pose, broken = false, collapse
 		top: 0,
 		bottom: 0
 	});
-	const [hover, setHover] = useState(null), [pops, setPops] = useState([]);
+	const [hover, setHover] = useState(null);
 	const [ready, setReady] = useState(false);
 	const camera = useMemo(() => createView(size.width, size.height, insets), [size, insets]);
 	const { level } = state;
@@ -5867,10 +5118,9 @@ function BridgeScene({ state, edges, dispatch, t, pose, broken = false, collapse
 		edges,
 		state.activeEdgeType
 	]);
+	const connected = new Set(level.difficulty <= 1 ? edges.filter((e) => e.isPlayerBuilt && e.type === "road").flatMap((e) => [e.fromNodeId, e.toNodeId]) : []);
 	const projected = new Map(level.nodes.map((n) => [n.id, projectNode(n, camera)]));
-	useEffect(() => {
-		projectedRef.current = projected;
-	});
+	const jointOffset = level.difficulty === 1 ? 76 * camera.k : 0;
 	useEffect(() => {
 		if (typeof ResizeObserver === "undefined") return;
 		const observer = new ResizeObserver(([entry]) => {
@@ -5907,7 +5157,8 @@ function BridgeScene({ state, edges, dispatch, t, pose, broken = false, collapse
 	}, [level]);
 	useEffect(() => {
 		frame.current = {
-			pose,
+			run: state.run,
+			progress,
 			broken,
 			collapseSeconds,
 			phase: state.phase,
@@ -5916,7 +5167,7 @@ function BridgeScene({ state, edges, dispatch, t, pose, broken = false, collapse
 		};
 		world.current?.render(frame.current);
 	}, [
-		pose,
+		progress,
 		broken,
 		collapseSeconds,
 		state.phase,
@@ -5958,36 +5209,6 @@ function BridgeScene({ state, edges, dispatch, t, pose, broken = false, collapse
 		state.phase,
 		level
 	]);
-	useEffect(() => {
-		const before = previousEdges.current;
-		previousEdges.current = {
-			edges,
-			levelId: level.id
-		};
-		if (!before || before.levelId !== level.id || before.edges === edges) return;
-		const known = new Set(before.edges.map((e) => e.id)), current = new Set(edges.map((e) => e.id));
-		const changes = [...edges.filter((e) => e.isPlayerBuilt && !known.has(e.id)).map((e) => [e, "-"]), ...before.edges.filter((e) => e.isPlayerBuilt && !current.has(e.id)).map((e) => [e, "+"])];
-		if (!changes.length) return;
-		const points = projectedRef.current;
-		setPops((list) => [...list, ...changes.map(([edge, sign]) => {
-			const a = points.get(edge.fromNodeId), b = points.get(edge.toNodeId);
-			return {
-				key: `${edge.id}:${sign}:${list.length}:${edges.length}`,
-				x: (a.x + b.x) / 2,
-				y: (a.y + b.y) / 2 - 18,
-				text: `${sign}${edge.cost}`,
-				gain: sign === "+"
-			};
-		})].slice(-6));
-	}, [edges, level.id]);
-	useEffect(() => {
-		if (state.phase !== "building") setPops([]);
-	}, [state.phase]);
-	useEffect(() => {
-		if (!pops.length) return;
-		const timer = setTimeout(() => setPops([]), 1100);
-		return () => clearTimeout(timer);
-	}, [pops]);
 	function activateNode(nodeId) {
 		if (!locked) dispatch({
 			type: "SELECT_NODE",
@@ -6010,7 +5231,7 @@ function BridgeScene({ state, edges, dispatch, t, pose, broken = false, collapse
 		className: "scene-vignette",
 		"aria-hidden": "true"
 	}), /* @__PURE__ */ React.createElement("svg", {
-		className: "bridge-scene scene-hitlayer",
+		className: `bridge-scene scene-hitlayer ${locked ? "is-locked" : ""}`,
 		viewBox: `0 0 ${size.width} ${size.height}`,
 		"aria-label": t.collection
 	}, !locked && level.roadNodeIds.slice(1).map((id, i) => {
@@ -6020,6 +5241,7 @@ function BridgeScene({ state, edges, dispatch, t, pose, broken = false, collapse
 		return /* @__PURE__ */ React.createElement("line", {
 			key: `guide-${from}-${id}`,
 			className: "road-guide",
+			transform: `translate(0 ${jointOffset})`,
 			x1: a.x,
 			y1: a.y,
 			x2: b.x,
@@ -6028,13 +5250,16 @@ function BridgeScene({ state, edges, dispatch, t, pose, broken = false, collapse
 	}), edges.filter((e) => e.isPlayerBuilt).map((edge) => {
 		const a = projected.get(edge.fromNodeId), b = projected.get(edge.toNodeId);
 		const length = Math.max(1, Math.hypot(b.x - a.x, b.y - a.y));
-		const nx = -(b.y - a.y) * 12 / length, ny = (b.x - a.x) * 12 / length;
+		const half = edge.type === "road" ? Math.max(14, 29 * camera.k) : 14;
+		const offset = edge.type === "road" ? -9 * camera.k : 0;
+		const nx = -(b.y - a.y) * half / length, ny = (b.x - a.x) * half / length;
 		return /* @__PURE__ */ React.createElement("polygon", {
 			key: edge.id,
 			role: "button",
 			tabIndex: locked ? -1 : 0,
 			"aria-disabled": locked,
 			"aria-label": t.edge(edge.fromNodeId, edge.toNodeId),
+			transform: `translate(0 ${offset})`,
 			points: `${a.x + nx},${a.y + ny} ${b.x + nx},${b.y + ny} ${b.x - nx},${b.y - ny} ${a.x - nx},${a.y - ny}`,
 			className: "edge-hit",
 			fill: "transparent",
@@ -6055,6 +5280,7 @@ function BridgeScene({ state, edges, dispatch, t, pose, broken = false, collapse
 			}
 		});
 	}), preview && /* @__PURE__ */ React.createElement("line", {
+		transform: `translate(0 ${jointOffset})`,
 		x1: projected.get(selected.id).x,
 		y1: projected.get(selected.id).y,
 		x2: projected.get(target.id).x,
@@ -6065,7 +5291,7 @@ function BridgeScene({ state, edges, dispatch, t, pose, broken = false, collapse
 		strokeDasharray: "2 9",
 		pointerEvents: "none"
 	}), level.nodes.map((node) => {
-		const p = projected.get(node.id), active = state.selectedNodeId === node.id, cue = tutorialNodeId === node.id;
+		const p = projected.get(node.id), active = state.selectedNodeId === node.id, cue = cueNodeId === node.id, checked = connected.has(node.id) && !active;
 		const hovered = preview?.b.id === node.id;
 		const skin = active || cue ? "node-selected" : hovered ? preview.ok ? "node-valid" : "node-invalid" : node.type === "anchor" ? "node-anchor" : "node-idle";
 		return /* @__PURE__ */ React.createElement("g", {
@@ -6077,6 +5303,7 @@ function BridgeScene({ state, edges, dispatch, t, pose, broken = false, collapse
 			"data-tour": `node-${node.id}`,
 			"aria-pressed": active,
 			"aria-describedby": cue ? hintId : void 0,
+			transform: `translate(0 ${jointOffset})`,
 			className: `node-marker ${active ? "selected" : ""} ${cue ? "tutorial-node" : ""}`,
 			onPointerEnter: () => setHover(node.id),
 			onPointerLeave: () => setHover(null),
@@ -6104,7 +5331,7 @@ function BridgeScene({ state, edges, dispatch, t, pose, broken = false, collapse
 			strokeWidth: "2.5"
 		}), /* @__PURE__ */ React.createElement("image", {
 			className: `node-skin ${cue ? "node-cue" : ""}`,
-			href: svg(skin),
+			href: svg(checked ? "check-badge" : skin),
 			x: p.x - nodeSize / 2,
 			y: p.y - nodeSize / 2,
 			width: nodeSize,
@@ -6141,36 +5368,61 @@ function BridgeScene({ state, edges, dispatch, t, pose, broken = false, collapse
 			dominantBaseline: "central",
 			pointerEvents: "none"
 		}, node.id.toUpperCase()));
-	})), pops.map((pop) => /* @__PURE__ */ React.createElement("span", {
-		key: pop.key,
-		className: `cost-pop ${pop.gain ? "gain" : ""}`,
-		style: {
-			left: pop.x,
-			top: pop.y
-		},
-		"aria-hidden": "true"
-	}, pop.text)), /* @__PURE__ */ React.createElement("div", {
+	})), /* @__PURE__ */ React.createElement("div", {
 		className: "hud-top",
 		ref: topRef
 	}, hudTop), /* @__PURE__ */ React.createElement("div", {
 		className: "hud-bottom",
 		ref: bottomRef
-	}, hudBottom), countdown > 0 && /* @__PURE__ */ React.createElement("div", {
+	}, /* @__PURE__ */ React.createElement("div", { className: "play-tray" }, hudBottom)), countdown > 0 && /* @__PURE__ */ React.createElement("div", {
 		className: "countdown",
 		"aria-live": "polite"
 	}, /* @__PURE__ */ React.createElement("span", { key: countdown }, countdown), /* @__PURE__ */ React.createElement("small", null, t.ready)));
 }
+// src/games/bridge-master/components/PackIcon.jsx
+function PackIcon({ name, size = 24, className = "" }) {
+	return /* @__PURE__ */ React.createElement("img", {
+		className: `pk-icon ${className}`,
+		src: svg(name),
+		width: size,
+		height: size,
+		alt: "",
+		draggable: false
+	});
+}
 // src/games/bridge-master/components/GameToolbar.jsx
-function GameToolbar({ state, dispatch, t, tutorialTestReady, hintId }) {
+function GameToolbar({ state, dispatch, t, roadReady }) {
 	const locked = state.phase !== "building";
-	return /* @__PURE__ */ React.createElement("div", { className: "toolbar" }, /* @__PURE__ */ React.createElement("span", { className: "section-label tool-heading" }, t.buildTools), /* @__PURE__ */ React.createElement("div", {
-		className: "tool-materials",
-		"aria-label": t.material,
+	const simple = state.level.difficulty <= 1;
+	const showTest = !simple || roadReady;
+	const edits = [
+		[
+			"undo",
+			"UNDO",
+			!state.history.length,
+			true
+		],
+		[
+			"remove",
+			"REMOVE_EDGE",
+			!state.selectedEdgeId,
+			!simple
+		],
+		[
+			"redo",
+			"REDO",
+			!state.future.length,
+			!simple
+		]
+	].filter(([, , , shown]) => shown);
+	return /* @__PURE__ */ React.createElement("div", { className: `dock ${simple ? "is-simple" : ""}` }, !simple && /* @__PURE__ */ React.createElement("div", {
+		className: "dock-tools",
 		"data-tour": "materials"
 	}, ["road", "support"].map((type) => /* @__PURE__ */ React.createElement("button", {
 		key: type,
+		type: "button",
 		"data-tour": `tool-${type}`,
-		className: `material-button ${state.activeEdgeType === type ? "active" : ""}`,
+		className: `tool-btn tool-${type} ${state.activeEdgeType === type ? "active" : ""}`,
 		disabled: locked,
 		onClick: () => dispatch({
 			type: "SET_EDGE_TYPE",
@@ -6178,49 +5430,31 @@ function GameToolbar({ state, dispatch, t, tutorialTestReady, hintId }) {
 		}),
 		"aria-pressed": state.activeEdgeType === type,
 		"aria-label": t[type]
-	}, /* @__PURE__ */ React.createElement(PackIcon, { name: type }), /* @__PURE__ */ React.createElement("span", null, t[type], /* @__PURE__ */ React.createElement("small", null, t.toolDescriptions[type])), state.activeEdgeType === type && /* @__PURE__ */ React.createElement("img", {
-		className: "material-check",
+	}, /* @__PURE__ */ React.createElement(PackIcon, { name: type }), /* @__PURE__ */ React.createElement("span", null, t[type]), state.activeEdgeType === type && /* @__PURE__ */ React.createElement("img", {
+		className: "tool-check",
 		src: svg("check-badge"),
 		alt: ""
 	})))), /* @__PURE__ */ React.createElement("div", {
-		className: "edit-tools",
+		className: "dock-edit",
 		"data-tour": "edit"
-	}, [
-		[
-			"undo",
-			"UNDO",
-			!state.history.length
-		],
-		[
-			"remove",
-			"REMOVE_EDGE",
-			!state.selectedEdgeId
-		],
-		[
-			"redo",
-			"REDO",
-			!state.future.length
-		]
-	].map(([key, type, disabled]) => /* @__PURE__ */ React.createElement("button", {
+	}, edits.map(([key, type, disabled]) => /* @__PURE__ */ React.createElement("button", {
 		key,
-		className: "icon-button",
+		type: "button",
+		className: "dock-round",
 		title: t[key],
 		"aria-label": t[key],
 		disabled: locked || disabled,
 		onClick: () => dispatch({ type })
-	}, /* @__PURE__ */ React.createElement(PackIcon, { name: key === "remove" ? "trash" : key }), /* @__PURE__ */ React.createElement("span", null, t.toolShort[key])))), /* @__PURE__ */ React.createElement("button", {
-		className: `primary test-button ${tutorialTestReady ? "tutorial-ready" : ""}`,
+	}, /* @__PURE__ */ React.createElement(PackIcon, { name: key === "remove" ? "trash" : key })))), showTest && /* @__PURE__ */ React.createElement("button", {
+		type: "button",
+		className: `primary test-button ${roadReady ? "is-ready" : ""}`,
 		"data-tour": "test",
-		"aria-describedby": tutorialTestReady ? hintId : void 0,
 		disabled: locked,
 		onClick: () => dispatch({ type: "START_TEST" })
-	}, /* @__PURE__ */ React.createElement(PackIcon, { name: "play" }), /* @__PURE__ */ React.createElement("span", null, t.test), /* @__PURE__ */ React.createElement("span", {
-		className: "keycap",
-		"aria-hidden": "true"
-	}, "↵")));
+	}, /* @__PURE__ */ React.createElement(PackIcon, { name: "play" }), /* @__PURE__ */ React.createElement("span", null, t.test)));
 }
 // src/games/bridge-master/components/Modal.jsx
-function Modal({ title, children, className = "", eyebrow, custom = false, style, backdropClassName = "", sectionRef }) {
+function Modal({ title, children, className = "", eyebrow, custom = false, style, backdropClassName = "", backdropStyle, sectionRef }) {
 	const ref = useRef(null);
 	useEffect(() => {
 		const previous = document.activeElement;
@@ -6239,7 +5473,10 @@ function Modal({ title, children, className = "", eyebrow, custom = false, style
 			buttons[0].focus();
 		}
 	}
-	return /* @__PURE__ */ React.createElement("div", { className: `modal-backdrop ${backdropClassName}` }, /* @__PURE__ */ React.createElement("section", {
+	return /* @__PURE__ */ React.createElement("div", {
+		className: `modal-backdrop ${backdropClassName}`,
+		style: backdropStyle
+	}, /* @__PURE__ */ React.createElement("section", {
 		ref: (node) => {
 			ref.current = node;
 			if (sectionRef) sectionRef.current = node;
@@ -6316,9 +5553,54 @@ function Icon({ name, size = 20, ...props }) {
 		fill: part.solid ? "currentColor" : "none"
 	})));
 }
+// src/games/bridge-master/components/Mascot.jsx
+function Mascot({ pose = "idle", height, className = "" }) {
+	const { w, h } = sizeOf(`mascot-${pose}`);
+	return /* @__PURE__ */ React.createElement("img", {
+		key: pose,
+		className: `mascot ${className}`,
+		src: img(`mascot-${pose}`),
+		width: height ? Math.round(height * w / h) : void 0,
+		height,
+		alt: "",
+		draggable: false
+	});
+}
+// src/games/bridge-master/components/RobotBubble.jsx
+function RobotBubble({ pose = "point", warning = false, className = "", open = true, onClose, onOpen, closeLabel, openLabel, children, ...rest }) {
+	if (!open) return /* @__PURE__ */ React.createElement("div", {
+		className: `robot-bubble is-closed ${className}`,
+		...rest
+	}, /* @__PURE__ */ React.createElement("button", {
+		type: "button",
+		className: "robot-reopen",
+		onClick: onOpen,
+		"aria-label": openLabel,
+		title: openLabel
+	}, /* @__PURE__ */ React.createElement(Mascot, {
+		pose,
+		className: "robot-bubble-mascot"
+	}), /* @__PURE__ */ React.createElement("span", {
+		className: "robot-help",
+		"aria-hidden": "true"
+	}, "?")));
+	return /* @__PURE__ */ React.createElement("div", {
+		className: `robot-bubble ${warning ? "warning" : ""} ${className}`,
+		...rest
+	}, /* @__PURE__ */ React.createElement(Mascot, {
+		pose,
+		className: "robot-bubble-mascot"
+	}), /* @__PURE__ */ React.createElement("div", { className: "robot-bubble-say" }, /* @__PURE__ */ React.createElement("span", { className: "robot-bubble-text" }, children), onClose && /* @__PURE__ */ React.createElement("button", {
+		type: "button",
+		className: "robot-close",
+		onClick: onClose,
+		"aria-label": closeLabel,
+		title: closeLabel
+	}, /* @__PURE__ */ React.createElement(PackIcon, { name: "close" }))));
+}
 // src/games/bridge-master/components/ResultModal.jsx
 var confetti = Array.from({ length: 30 }, (_, i) => ({
-	left: (i * 37 + 11) % 100,
+	left: i % 2 ? 1 + (i * 37 + 11) % 6 : 93 + (i * 37 + 11) % 6,
 	delay: i % 10 * .07,
 	fall: 1.7 + i % 5 * .28,
 	color: [
@@ -6331,11 +5613,10 @@ var confetti = Array.from({ length: 30 }, (_, i) => ({
 	spin: (i % 2 ? 1 : -1) * (240 + i * 23),
 	size: 7 + i % 4 * 2
 }));
-function ResultModal({ result, t, onRetry, onReplay, onNext, onSelect, isLast, reasonCode, levelHint, saveLine }) {
+function ResultModal({ result, t, onRetry, onReplay, onNext, onSelect, isLast, reasonCode, saveLine }) {
 	const success = result.status === "completed";
 	return /* @__PURE__ */ React.createElement(Modal, {
 		title: success ? t.success : t.failed,
-		eyebrow: success ? t.levelComplete : t.tryAgain,
 		className: `result-modal ${success ? "result-success" : "result-failed"}`
 	}, success && /* @__PURE__ */ React.createElement("div", {
 		className: "confetti",
@@ -6367,16 +5648,16 @@ function ResultModal({ result, t, onRetry, onReplay, onNext, onSelect, isLast, r
 		size: 40,
 		className: n <= result.stars ? "earned" : "empty",
 		style: { "--i": n }
-	}))), /* @__PURE__ */ React.createElement("p", null, success ? t.successBody : t.failureReasons?.[reasonCode] ?? t.failedBody), !success && levelHint && /* @__PURE__ */ React.createElement("p", null, levelHint), /* @__PURE__ */ React.createElement("div", { className: "result-stats" }, /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("strong", null, result.score), /* @__PURE__ */ React.createElement("span", null, t.score)), /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("strong", null, result.materialUsed), /* @__PURE__ */ React.createElement("span", null, t.used)), /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("strong", null, Math.round(result.stabilityScore * 100), "%"), /* @__PURE__ */ React.createElement("span", null, t.stability))), /* @__PURE__ */ React.createElement("p", { className: "attempt-summary" }, t.attempts, ": ", /* @__PURE__ */ React.createElement("b", null, result.attempts), " · ", t.activeTime, ": ", /* @__PURE__ */ React.createElement("b", null, result.durationSeconds, " ", t.seconds)), saveLine, /* @__PURE__ */ React.createElement("div", { className: "modal-actions" }, success ? /* @__PURE__ */ React.createElement(React.Fragment, null, /* @__PURE__ */ React.createElement("button", {
+	}))), /* @__PURE__ */ React.createElement("p", { className: "result-say" }, success ? t.successBody : t.failureReasons?.[reasonCode] ?? t.failedBody), success && isLast && /* @__PURE__ */ React.createElement("p", { className: "result-say result-done" }, t.allDone), saveLine, /* @__PURE__ */ React.createElement("div", { className: "modal-actions" }, success ? /* @__PURE__ */ React.createElement(React.Fragment, null, /* @__PURE__ */ React.createElement("button", {
 		className: "primary",
 		onClick: isLast ? onSelect : onNext
 	}, isLast ? t.levels : t.next, /* @__PURE__ */ React.createElement(PackIcon, { name: "arrow-right" })), /* @__PURE__ */ React.createElement("button", {
 		className: "secondary",
 		onClick: onReplay
-	}, t.replay)) : /* @__PURE__ */ React.createElement("button", {
+	}, /* @__PURE__ */ React.createElement(PackIcon, { name: "restart" }), t.replay)) : /* @__PURE__ */ React.createElement("button", {
 		className: "primary",
 		onClick: onRetry
-	}, t.retry, /* @__PURE__ */ React.createElement(PackIcon, { name: "restart" })), (!success || !isLast) && /* @__PURE__ */ React.createElement("button", {
+	}, /* @__PURE__ */ React.createElement(PackIcon, { name: "restart" }), t.retry), (!success || !isLast) && /* @__PURE__ */ React.createElement("button", {
 		className: "text-button",
 		onClick: onSelect
 	}, t.levels)));
@@ -6389,7 +5670,6 @@ function LevelSelect({ levels, t, onSelect, onClose, scores, currentLevelId }) {
 	const start = page * pageSize;
 	return /* @__PURE__ */ React.createElement(Modal, {
 		title: t.chooseLevel,
-		eyebrow: t.yourJourney,
 		className: "levels-modal"
 	}, /* @__PURE__ */ React.createElement("p", null, t.chooseLevelBody), /* @__PURE__ */ React.createElement("div", { className: "level-grid" }, levels.slice(start, start + pageSize).map((level, index) => {
 		const text = levelText(level, t);
@@ -6428,11 +5708,9 @@ function LevelSelect({ levels, t, onSelect, onClose, scores, currentLevelId }) {
 }
 // src/games/bridge-master/components/IntroModal.jsx
 var DESIGN = {
-	wide: [1280, 835],
-	tall: [520, 940],
-	short: [1e3, 430]
+	wide: [1600, 900],
+	tall: [340, 600]
 };
-var MARGIN = 24;
 function useFit(sectionRef) {
 	const [fit, setFit] = useState({
 		layout: "wide",
@@ -6444,9 +5722,9 @@ function useFit(sectionRef) {
 		const measure = () => {
 			const w = backdrop.clientWidth, h = backdrop.clientHeight;
 			if (!w || !h) return;
-			const layout = h < 500 ? "short" : w / h < 1.05 ? "tall" : "wide";
+			const layout = w / h < 1.05 ? "tall" : "wide";
 			const [dw, dh] = DESIGN[layout];
-			const scale = Math.max(.2, Math.min(1, (w - MARGIN) / dw, (h - MARGIN) / dh));
+			const scale = Math.max(.12, Math.min(w / dw, h / dh));
 			setFit((prev) => prev.layout === layout && Math.abs(prev.scale - scale) < .001 ? prev : {
 				layout,
 				scale
@@ -6460,135 +5738,110 @@ function useFit(sectionRef) {
 	}, [sectionRef]);
 	return fit;
 }
-function Hero({ hello }) {
-	return /* @__PURE__ */ React.createElement("div", {
-		className: "gl-hero",
-		style: { "--hero": `url("${img("backdrop")}")` },
-		"aria-hidden": "true"
-	}, /* @__PURE__ */ React.createElement("img", {
-		className: "gl-hero-truck",
+var Planks = ({ count = 4 }) => /* @__PURE__ */ React.createElement("span", {
+	className: "ki-planks",
+	"aria-hidden": "true"
+}, Array.from({ length: count }, (_, i) => /* @__PURE__ */ React.createElement("i", { key: i })));
+function StepArt({ index }) {
+	let picture;
+	if (index === 0) picture = /* @__PURE__ */ React.createElement(React.Fragment, null, /* @__PURE__ */ React.createElement("svg", {
+		viewBox: "0 0 260 128",
+		width: "260",
+		height: "128",
+		focusable: "false"
+	}, /* @__PURE__ */ React.createElement("path", {
+		d: "M112 50H190",
+		stroke: "#fff",
+		strokeWidth: "7",
+		strokeLinecap: "round",
+		strokeDasharray: "2 14"
+	}), /* @__PURE__ */ React.createElement("circle", {
+		cx: "84",
+		cy: "50",
+		r: "25",
+		fill: "#ffd335",
+		stroke: "#fff6a3",
+		strokeWidth: "5"
+	}), /* @__PURE__ */ React.createElement("circle", {
+		cx: "84",
+		cy: "50",
+		r: "13",
+		fill: "#ffe97a"
+	}), /* @__PURE__ */ React.createElement("circle", {
+		cx: "214",
+		cy: "50",
+		r: "22",
+		fill: "#ffd335",
+		stroke: "#fff6a3",
+		strokeWidth: "5"
+	}), /* @__PURE__ */ React.createElement("path", {
+		d: "M62 18l8 12M84 10v16M106 18l-8 12",
+		stroke: "#ffd335",
+		strokeWidth: "5",
+		strokeLinecap: "round"
+	})), /* @__PURE__ */ React.createElement(Hand, {
+		className: "ki-hand",
+		width: 58,
+		height: 72
+	}));
+	else if (index === 1) picture = /* @__PURE__ */ React.createElement(React.Fragment, null, /* @__PURE__ */ React.createElement("img", {
+		className: "ki-rock ki-rock-l",
+		src: img("rock-large"),
+		alt: ""
+	}), /* @__PURE__ */ React.createElement("img", {
+		className: "ki-rock ki-rock-r",
+		src: img("rock-large"),
+		alt: ""
+	}), /* @__PURE__ */ React.createElement(Planks, null));
+	else picture = /* @__PURE__ */ React.createElement(React.Fragment, null, /* @__PURE__ */ React.createElement("i", { className: "ki-speed" }), /* @__PURE__ */ React.createElement("img", {
+		className: "ki-mini-truck",
 		src: img("truck"),
 		alt: ""
-	}), /* @__PURE__ */ React.createElement("svg", {
-		className: "gl-hero-bridge",
-		viewBox: "0 0 470 180",
-		focusable: "false"
-	}, /* @__PURE__ */ React.createElement("g", {
-		stroke: "#b66b24",
-		strokeWidth: "8",
-		strokeLinecap: "round",
-		fill: "none"
-	}, /* @__PURE__ */ React.createElement("path", { d: "M10 165H460M10 165 235 18 460 165M100 165 235 18 370 165M235 18V165" })), /* @__PURE__ */ React.createElement("g", {
-		fill: "#ffdc3c",
-		stroke: "#fff6a3",
-		strokeWidth: "3"
-	}, [
-		10,
-		100,
-		235,
-		370,
-		460
-	].map((x) => /* @__PURE__ */ React.createElement("circle", {
-		key: x,
-		cx: x,
-		cy: "165",
-		r: "9"
-	})), /* @__PURE__ */ React.createElement("circle", {
-		cx: "235",
-		cy: "18",
-		r: "11"
-	}))), /* @__PURE__ */ React.createElement("span", { className: "gl-hello" }, hello), /* @__PURE__ */ React.createElement(Mascot, {
-		pose: "wave",
-		className: "gl-hero-mascot"
-	}), /* @__PURE__ */ React.createElement("img", {
-		className: "gl-hero-flag",
-		src: img("flag"),
-		alt: ""
 	}));
+	return /* @__PURE__ */ React.createElement("span", {
+		className: `ki-art ki-art-${[
+			"dots",
+			"bridge",
+			"truck"
+		][index]}`,
+		"aria-hidden": "true"
+	}, /* @__PURE__ */ React.createElement("span", { className: "ki-art-in" }, picture));
 }
-function IntroModal({ t, level, levelIndex, total, levelHint, onStart }) {
-	const first = level.difficulty === 1;
-	const text = levelText(level, t);
-	const { intro } = t;
+function IntroModal({ t, onStart }) {
 	const sectionRef = useRef(null);
 	const { layout, scale } = useFit(sectionRef);
+	const { intro } = t;
 	const [word, ...rest] = intro.title.split(" ");
-	const stepIcons = [
-		"connect",
-		"support",
-		"play"
-	];
 	return /* @__PURE__ */ React.createElement(Modal, {
 		custom: true,
-		title: first ? intro.title : text.title,
-		className: `gl-intro gl-${layout} ${first ? "gl-intro-full" : "gl-intro-level"}`,
-		backdropClassName: "gl-backdrop",
+		title: intro.title,
+		className: `ki ki-${layout}`,
+		backdropClassName: "ki-backdrop",
+		backdropStyle: { "--ki-bg": `url("${img("backdrop")}")` },
 		style: { "--fit": scale },
 		sectionRef
-	}, /* @__PURE__ */ React.createElement(Hero, { hello: intro.hello }), /* @__PURE__ */ React.createElement("div", { className: "gl-body" }, /* @__PURE__ */ React.createElement("div", { className: "gl-main" }, !first && /* @__PURE__ */ React.createElement("span", { className: "gl-badge" }, /* @__PURE__ */ React.createElement(PackIcon, {
-		name: "star",
-		size: 28
-	}), intro.levelBadge(levelIndex + 1, total)), /* @__PURE__ */ React.createElement("h2", null, first ? /* @__PURE__ */ React.createElement(React.Fragment, null, word, " ", /* @__PURE__ */ React.createElement("em", null, rest.join(" "))) : text.title), /* @__PURE__ */ React.createElement("p", { className: "gl-lead" }, first ? intro.lead : text.subtitle), first ? /* @__PURE__ */ React.createElement(React.Fragment, null, /* @__PURE__ */ React.createElement("ul", { className: "gl-facts" }, intro.facts.map((fact, i) => /* @__PURE__ */ React.createElement("li", { key: fact.label }, i === 0 && /* @__PURE__ */ React.createElement(PackIcon, {
-		name: "layers",
-		size: 26
-	}), i === 1 && /* @__PURE__ */ React.createElement(PackIcon, {
-		name: "trophy",
-		size: 26
-	}), i === 2 && /* @__PURE__ */ React.createElement(PackIcon, {
-		name: "infinity",
-		size: 26
-	}), i === 2 ? "" : /* @__PURE__ */ React.createElement("b", null, fact.value), fact.label))), /* @__PURE__ */ React.createElement("div", { className: "gl-tips" }, /* @__PURE__ */ React.createElement("p", { className: "gl-math" }, /* @__PURE__ */ React.createElement(PackIcon, {
-		name: "bulb",
-		size: 36
-	}), intro.mathLine))) : levelHint && /* @__PURE__ */ React.createElement("div", { className: "gl-tip" }, /* @__PURE__ */ React.createElement(PackIcon, {
-		name: "bulb",
-		size: 36
-	}), /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("b", null, intro.tip), /* @__PURE__ */ React.createElement("p", null, levelHint)))), /* @__PURE__ */ React.createElement("div", { className: "gl-side" }, first ? /* @__PURE__ */ React.createElement(React.Fragment, null, /* @__PURE__ */ React.createElement("h3", { className: "gl-how" }, /* @__PURE__ */ React.createElement("img", {
-		src: svg("sparkle"),
+	}, /* @__PURE__ */ React.createElement("h2", { className: "ki-title" }, /* @__PURE__ */ React.createElement("span", null, word), " ", /* @__PURE__ */ React.createElement("em", null, rest.join(" "))), /* @__PURE__ */ React.createElement("p", { className: "ki-lead" }, intro.lead), /* @__PURE__ */ React.createElement("div", {
+		className: "ki-scene",
+		"aria-hidden": "true"
+	}, /* @__PURE__ */ React.createElement("img", {
+		className: "ki-truck",
+		src: img("truck"),
 		alt: ""
-	}), intro.howTitle), /* @__PURE__ */ React.createElement("ol", { className: "gl-steps" }, intro.steps.map((step, i) => /* @__PURE__ */ React.createElement("li", {
-		key: step.title,
-		className: `gl-step gl-step-${i}`
-	}, /* @__PURE__ */ React.createElement("span", { className: "gl-step-icon" }, /* @__PURE__ */ React.createElement(PackIcon, {
-		name: stepIcons[i],
-		size: 42
-	})), /* @__PURE__ */ React.createElement("span", { className: "gl-step-copy" }, /* @__PURE__ */ React.createElement("b", null, step.title), /* @__PURE__ */ React.createElement("small", null, step.text)), /* @__PURE__ */ React.createElement("em", { "aria-hidden": "true" }, i + 1))))) : /* @__PURE__ */ React.createElement(React.Fragment, null, /* @__PURE__ */ React.createElement("div", { className: "gl-tiles" }, /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("span", { className: "gl-tile-icon" }, /* @__PURE__ */ React.createElement("img", {
-		src: img("logs"),
-		alt: "",
-		width: "38"
-	})), /* @__PURE__ */ React.createElement("small", null, intro.budget), /* @__PURE__ */ React.createElement("b", null, level.budget)), /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("span", { className: "gl-tile-icon gl-tile-star" }, /* @__PURE__ */ React.createElement(PackIcon, {
-		name: "star",
-		size: 34
-	})), /* @__PURE__ */ React.createElement("small", null, intro.starGoal), /* @__PURE__ */ React.createElement("b", null, "≤ ", level.parBudget))), /* @__PURE__ */ React.createElement("ul", { className: "gl-tools" }, ["road", "support"].map((type) => /* @__PURE__ */ React.createElement("li", { key: type }, /* @__PURE__ */ React.createElement(PackIcon, {
-		name: type,
-		size: 28
-	}), /* @__PURE__ */ React.createElement("b", null, t[type]), /* @__PURE__ */ React.createElement("small", null, t.toolDescriptions[type]))))))), /* @__PURE__ */ React.createElement("div", { className: "gl-footer" }, /* @__PURE__ */ React.createElement("img", {
-		className: "gl-rock gl-rock-l",
-		src: img("rock-large"),
-		alt: ""
+	}), /* @__PURE__ */ React.createElement(Planks, null), /* @__PURE__ */ React.createElement(Mascot, {
+		pose: "wave",
+		className: "ki-mascot"
 	}), /* @__PURE__ */ React.createElement("img", {
-		className: "gl-rock gl-rock-r",
-		src: img("rock-large"),
+		className: "ki-flag",
+		src: img("flag"),
 		alt: ""
-	}), /* @__PURE__ */ React.createElement("img", {
-		className: "gl-corner gl-corner-l",
-		src: img("grass-tuft"),
-		alt: ""
-	}), /* @__PURE__ */ React.createElement("img", {
-		className: "gl-corner gl-corner-r",
-		src: img("grass-tuft"),
-		alt: ""
-	}), /* @__PURE__ */ React.createElement("button", {
+	})), /* @__PURE__ */ React.createElement("div", { className: "ki-panel" }, /* @__PURE__ */ React.createElement("ol", { className: "ki-steps" }, intro.steps.map((step, i) => /* @__PURE__ */ React.createElement("li", { key: step.title }, /* @__PURE__ */ React.createElement(StepArt, { index: i }), /* @__PURE__ */ React.createElement("b", null, step.title)))), /* @__PURE__ */ React.createElement("button", {
 		type: "button",
-		className: "gl-cta",
+		className: "gl-cta ki-cta",
 		onClick: onStart
 	}, /* @__PURE__ */ React.createElement(PackIcon, {
 		name: "play",
-		size: 38
-	}), t.start, /* @__PURE__ */ React.createElement(PackIcon, {
-		name: "arrow-right",
-		size: 34
-	}))));
+		size: 64
+	}), t.start)));
 }
 // src/games/bridge-master/components/SaveStatus.jsx
 var rank = {
@@ -6730,17 +5983,17 @@ function starsFromProgress(progress, scoreVersion = 1) {
 	}
 	return stars;
 }
-function BridgeMaster({ classLevel = 5, lang = "uz", config = defaultConfig, progress, saveState, onFinished, onExit, onAttemptStart, onAttemptEnd, onRetrySave }) {
-	const levels$1 = config.levels ?? levels;
-	if (!Array.isArray(levels$1) || !levels$1.length || levels$1.some((l) => !validateLevel(l).valid)) return /* @__PURE__ */ React.createElement("div", {
+function BridgeMaster({ classLevel = 2, lang = "uz", config = defaultConfig, progress, saveState, onFinished, onExit, onAttemptStart, onAttemptEnd, onRetrySave }) {
+	const levels = config.levels ?? kidsLevels;
+	if (!Array.isArray(levels) || !levels.length || levels.some((l) => !validateLevel(l).valid)) return /* @__PURE__ */ React.createElement("div", {
 		role: "alert",
 		className: "modal"
 	}, getDictionary(lang, config.translations).configError);
 	return /* @__PURE__ */ React.createElement(Game$1, {
-		classLevel: Number.isInteger(classLevel) && classLevel >= 1 && classLevel <= 11 ? classLevel : 5,
+		classLevel: Number.isInteger(classLevel) && classLevel >= 1 && classLevel <= 11 ? classLevel : 2,
 		lang: normalizeLang(lang),
 		config,
-		levels: levels$1,
+		levels,
 		progress,
 		saveState,
 		onFinished,
@@ -6753,7 +6006,7 @@ function BridgeMaster({ classLevel = 5, lang = "uz", config = defaultConfig, pro
 function Game$1({ classLevel, lang, config, levels, progress, saveState, onFinished, onExit, onAttemptStart, onAttemptEnd, onRetrySave }) {
 	const hintId = useId();
 	const t = useMemo(() => getDictionary(lang, config.translations), [lang, config.translations]);
-	const [showLevels, setShowLevels] = useState(false), [showSave, setShowSave] = useState(false), [exited, setExited] = useState(false), [localScores, setScores] = useState({});
+	const [showLevels, setShowLevels] = useState(false), [showSave, setShowSave] = useState(false), [exited, setExited] = useState(false), [localScores, setScores] = useState({}), [helpClosed, setHelpClosed] = useState(null);
 	const { sound, toggleSound, reducedMotion, play } = usePreferences();
 	const { state, dispatch: rawDispatch, derived } = useBridgeGame({
 		level: levels[0],
@@ -6820,7 +6073,6 @@ function Game$1({ classLevel, lang, config, levels, progress, saveState, onFinis
 		play
 	]);
 	const levelIndex = levels.findIndex((l) => l.id === state.level.id);
-	const progressStart = Math.floor(levelIndex / 5) * 5;
 	useEffect(() => {
 		if (state.phase === "success") setScores((previous) => ({
 			...previous,
@@ -6846,6 +6098,7 @@ function Game$1({ classLevel, lang, config, levels, progress, saveState, onFinis
 		});
 		setShowLevels(false);
 		setExited(false);
+		setHelpClosed(null);
 	};
 	const selectLevels = () => {
 		rawDispatch({ type: "PAUSE" });
@@ -6887,28 +6140,65 @@ function Game$1({ classLevel, lang, config, levels, progress, saveState, onFinis
 		state,
 		dispatch
 	});
-	const tutorial = state.level.difficulty === 1 && state.phase === "building";
-	const missingRoadIndex = state.level.roadNodeIds.findIndex((id, i, ids) => i < ids.length - 1 && !derived.edges.some((edge) => edge.type === "road" && edge.id === getEdgeKey(id, ids[i + 1])));
-	const tutorialTestReady = tutorial && missingRoadIndex === -1;
-	const lesson = useMemo(() => lessonFor(state.level), [state.level]);
-	const tour = useOnboarding({
-		lesson,
-		enabled: config.onboarding !== false && !scores[state.level.id],
-		seen: config.onboardingSeen,
-		ctx: {
-			state,
-			roadReady: missingRoadIndex === -1
-		},
-		onFinish: config.onOnboardingDone
-	});
-	const tourVisible = tour.running && state.phase === "building" && !overlayOpen;
-	const tutorialNodeId = tutorial && missingRoadIndex >= 0 ? state.level.roadNodeIds[missingRoadIndex + (state.selectedNodeId === state.level.roadNodeIds[missingRoadIndex] ? 1 : 0)] : null;
+	const roadReady = state.level.roadNodeIds.findIndex((id, i, ids) => i < ids.length - 1 && !derived.edges.some((edge) => edge.type === "road" && edge.id === getEdgeKey(id, ids[i + 1]))) === -1;
+	const welcome = state.phase === "intro" && state.level.difficulty <= 1;
+	const autoStart = state.phase === "intro" && !welcome;
+	useEffect(() => {
+		if (autoStart && !showLevels && !showSave && !exited) rawDispatch({ type: "START_BUILDING" });
+	}, [
+		autoStart,
+		showLevels,
+		showSave,
+		exited,
+		state.level,
+		rawDispatch
+	]);
 	const materialLeft = state.level.budget - derived.budgetUsed;
 	const levelHint = t.levelHints?.[state.level.id];
-	const names = levelText(state.level, t);
-	const pose = state.message ? "explain" : state.phase === "testing" ? "idle" : state.activeEdgeType === "support" ? "think" : "point";
+	const lesson = useMemo(() => lessonFor(state.level), [state.level]);
+	const guide = useMemo(() => getGuide({
+		level: state.level,
+		edges: derived.edges,
+		selectedNodeId: state.selectedNodeId,
+		selectedEdgeId: state.selectedEdgeId,
+		activeEdgeType: state.activeEdgeType,
+		afterFailure: state.lastFailure
+	}), [
+		state.level,
+		derived.edges,
+		state.selectedNodeId,
+		state.selectedEdgeId,
+		state.activeEdgeType,
+		state.lastFailure
+	]);
+	const hostSeen = config.onboardingSeen ?? [];
+	const lessonOn = Boolean(config.onboarding !== false && lesson && !scores[state.level.id] && !hostSeen.includes("*") && !hostSeen.includes(lesson.id));
+	const helpOpen = helpClosed !== state.level.id;
+	const showCue = state.phase === "building" && !overlayOpen && (lessonOn || config.onboarding !== false && Boolean(state.lastFailure));
+	const pointing = showCue && helpOpen;
+	const reported = useRef(/* @__PURE__ */ new Set());
+	useEffect(() => {
+		if (state.phase !== "success" || !lesson || reported.current.has(lesson.id)) return;
+		reported.current.add(lesson.id);
+		config.onOnboardingDone?.(lesson.id);
+	}, [
+		state.phase,
+		lesson,
+		config
+	]);
+	const guideText = () => {
+		const [key, ...args] = guide.say;
+		const value = t.guide[key];
+		return typeof value === "function" ? value(...args) : value;
+	};
+	const pose = state.message ? "explain" : state.phase === "testing" ? "idle" : guide.kind === "ready" ? "success" : state.lastFailure ? "retry" : [
+		"support-tool",
+		"support",
+		"support-more",
+		"weak"
+	].includes(guide.kind) ? "think" : "point";
 	const skins = useMemo(() => skinVars(), []);
-	const hint = state.message ? [t.messages[state.message], state.message === "budget" && levelHint].filter(Boolean).join(" ") : state.phase === "testing" ? t.testing : state.selectedNodeId ? t.chooseNext : state.selectedEdgeId ? t.selectedEdge : state.level.difficulty > 1 ? levelHint || t.hintSupport : state.playerEdges.length >= 4 ? t.hintTest : state.playerEdges.length ? t.hintNext : t.hintFirst;
+	const hint = state.message ? [t.messages[state.message], state.message === "budget" && levelHint].filter(Boolean).join(" ") : state.phase === "testing" ? t.testing : guide.say[0] === "roadFirst" && levelHint && !lesson ? levelHint : guideText();
 	return /* @__PURE__ */ React.createElement("main", {
 		ref: appRoot,
 		className: `bridge-app ${reporting.enabled ? "is-gamelab" : ""}`,
@@ -6924,11 +6214,11 @@ function Game$1({ classLevel, lang, config, levels, progress, saveState, onFinis
 		edges: derived.edges,
 		dispatch,
 		t,
-		pose: simulation.vehiclePose,
+		progress: simulation.progress,
 		broken: simulation.broken,
 		collapseSeconds: simulation.collapseSeconds,
 		countdown: simulation.countdown,
-		tutorialNodeId,
+		cueNodeId: showCue ? guide.cueNodeId : null,
 		hintId,
 		reducedMotion,
 		hudTop: /* @__PURE__ */ React.createElement(React.Fragment, null, /* @__PURE__ */ React.createElement("div", {
@@ -6939,45 +6229,25 @@ function Game$1({ classLevel, lang, config, levels, progress, saveState, onFinis
 			className: "hud-btn hud-round hud-back",
 			"aria-label": t.leave,
 			onClick: exitGame
-		}, /* @__PURE__ */ React.createElement(PackIcon, { name: "back" })), /* @__PURE__ */ React.createElement("button", {
-			type: "button",
-			className: "hud-btn hud-levels",
-			onClick: selectLevels
-		}, /* @__PURE__ */ React.createElement("span", { className: "hud-levels-icon" }, /* @__PURE__ */ React.createElement(Icon, {
-			name: "grid",
-			size: 22
-		})), /* @__PURE__ */ React.createElement("span", { className: "hud-levels-text" }, t.levels)), /* @__PURE__ */ React.createElement("div", { className: "level-card" }, /* @__PURE__ */ React.createElement("span", { className: "level-number" }, String(levelIndex + 1).padStart(2, "0")), /* @__PURE__ */ React.createElement("div", { className: "level-copy" }, /* @__PURE__ */ React.createElement("span", { className: "eyebrow" }, t.level, " ", levelIndex + 1, " / ", levels.length), /* @__PURE__ */ React.createElement("h1", null, names.title)), /* @__PURE__ */ React.createElement("div", {
-			className: "level-progress",
-			"aria-label": t.levelProgress
-		}, levels.slice(progressStart, progressStart + 5).map((level, offset) => /* @__PURE__ */ React.createElement("span", {
-			key: level.id,
-			className: `${progressStart + offset === levelIndex ? "current" : ""} ${scores[level.id] ? "complete" : ""}`,
-			"aria-current": progressStart + offset === levelIndex ? "step" : void 0,
-			"aria-label": t.levelLabel(progressStart + offset + 1, levelText(level, t).title)
-		}, scores[level.id] ? /* @__PURE__ */ React.createElement(Icon, {
-			name: "star",
-			size: 13
-		}) : progressStart + offset + 1))))), /* @__PURE__ */ React.createElement("div", {
-			className: "hud-center",
-			"data-tour": "budget"
-		}, /* @__PURE__ */ React.createElement("div", {
-			className: `budget ${materialLeft <= state.level.budget * .15 ? "is-low" : ""}`,
+		}, /* @__PURE__ */ React.createElement(PackIcon, { name: "back" })), /* @__PURE__ */ React.createElement("h1", { className: "kid-pill" }, t.levelShort(levelIndex + 1))), /* @__PURE__ */ React.createElement("div", { className: "hud-center" }, state.level.difficulty > 1 && /* @__PURE__ */ React.createElement("div", {
+			className: `kid-material ${materialLeft <= state.level.budget * .15 ? "is-low" : ""} ${derived.budgetUsed > state.level.parBudget ? "is-over" : ""}`,
+			"data-tour": "budget",
+			role: "img",
 			"aria-label": t.materialLabel
-		}, /* @__PURE__ */ React.createElement("div", { className: "budget-main" }, /* @__PURE__ */ React.createElement("span", { className: "budget-label" }, /* @__PURE__ */ React.createElement("span", {
-			className: "plank-stack",
-			"aria-hidden": "true"
-		}, /* @__PURE__ */ React.createElement("i", null), /* @__PURE__ */ React.createElement("i", null), /* @__PURE__ */ React.createElement("i", null)), t.material), /* @__PURE__ */ React.createElement("strong", null, derived.budgetUsed, " / ", state.level.budget)), /* @__PURE__ */ React.createElement("div", { className: "budget-track" }, /* @__PURE__ */ React.createElement("span", { style: { width: `${Math.max(0, materialLeft) / state.level.budget * 100}%` } })), /* @__PURE__ */ React.createElement("div", { className: "budget-footnote" }, /* @__PURE__ */ React.createElement("span", null, t.remaining), /* @__PURE__ */ React.createElement("b", null, materialLeft)), /* @__PURE__ */ React.createElement("img", {
-			className: "budget-logs",
+		}, /* @__PURE__ */ React.createElement("img", {
+			className: "kid-logs",
 			src: img("logs"),
 			alt: ""
-		})), /* @__PURE__ */ React.createElement("span", { className: "goal-target" }, /* @__PURE__ */ React.createElement(PackIcon, {
+		}), /* @__PURE__ */ React.createElement("div", { className: "kid-bar" }, /* @__PURE__ */ React.createElement("span", {
+			className: "kid-bar-fill",
+			style: { width: `${Math.min(100, derived.budgetUsed / state.level.budget * 100)}%` }
+		}), /* @__PURE__ */ React.createElement("span", {
+			className: "kid-star",
+			style: { left: `${state.level.parBudget / state.level.budget * 100}%` }
+		}, /* @__PURE__ */ React.createElement(Icon, {
 			name: "star",
 			size: 26
-		}), t.target, ": ≤ ", state.level.parBudget)), /* @__PURE__ */ React.createElement("div", { className: "hud-right" }, /* @__PURE__ */ React.createElement("span", { className: "scene-status" }, /* @__PURE__ */ React.createElement(PackIcon, {
-			name: state.phase === "testing" ? "play" : "tools",
-			size: 24,
-			className: state.phase === "testing" ? "is-live" : ""
-		}), state.phase === "testing" ? t.testing : t.building), reporting.enabled && /* @__PURE__ */ React.createElement(SaveChip, {
+		}))))), /* @__PURE__ */ React.createElement("div", { className: "hud-right" }, reporting.enabled && /* @__PURE__ */ React.createElement(SaveChip, {
 			attempts: reporting.attempts,
 			saveState,
 			t,
@@ -6998,40 +6268,35 @@ function Game$1({ classLevel, lang, config, levels, progress, saveState, onFinis
 			disabled: !["building", "testing"].includes(state.phase),
 			onClick: () => dispatch({ type: "PAUSE" })
 		}, /* @__PURE__ */ React.createElement(PackIcon, { name: "pause" }))))),
-		hudBottom: /* @__PURE__ */ React.createElement(React.Fragment, null, /* @__PURE__ */ React.createElement("div", {
-			className: `hint-bar ${state.message ? "warning" : ""}`,
-			role: "status",
-			id: hintId
-		}, /* @__PURE__ */ React.createElement("span", { className: "hint-avatar-wrap" }, /* @__PURE__ */ React.createElement(Mascot, {
+		hudBottom: /* @__PURE__ */ React.createElement(React.Fragment, null, /* @__PURE__ */ React.createElement(RobotBubble, {
+			id: hintId,
 			pose,
-			className: "hint-avatar"
-		})), /* @__PURE__ */ React.createElement("span", { className: "hint-copy" }, /* @__PURE__ */ React.createElement("b", { className: "hint-label" }, state.message ? t.buildFeedback : t.nextStep), /* @__PURE__ */ React.createElement("span", { className: "hint-text" }, hint))), /* @__PURE__ */ React.createElement(GameToolbar, {
+			warning: Boolean(state.message),
+			open: helpOpen || Boolean(state.message),
+			onClose: () => setHelpClosed(state.level.id),
+			onOpen: () => setHelpClosed(null),
+			closeLabel: t.guide.helpClose,
+			openLabel: t.guide.helpOpen,
+			role: "status"
+		}, hint), /* @__PURE__ */ React.createElement(GameToolbar, {
 			state,
 			dispatch,
 			t,
-			tutorialTestReady,
-			hintId
-		}), /* @__PURE__ */ React.createElement("p", { className: "keyboard-note" }, t.keyboardHint))
-	})), !showLevels && !showSave && !exited && state.phase === "intro" && /* @__PURE__ */ React.createElement(IntroModal, {
+			roadReady
+		}))
+	})), !showLevels && !showSave && !exited && welcome && /* @__PURE__ */ React.createElement(IntroModal, {
 		t,
-		level: state.level,
-		levelIndex,
-		total: levels.length,
-		levelHint,
 		onStart: () => dispatch({ type: "START_BUILDING" })
-	}), tourVisible && /* @__PURE__ */ React.createElement(Onboarding, {
+	}), pointing && /* @__PURE__ */ React.createElement(GuideOverlay, {
 		rootRef: appRoot,
-		lessonId: lesson.id,
-		fresh: lesson.fresh,
-		step: tour.step,
-		index: tour.index,
-		total: tour.total,
-		t,
-		onNext: tour.next,
-		onSkip: tour.skip
+		focus: {
+			handTarget: guide.handTarget,
+			ghost: guide.ghost,
+			marks: state.lastFailure ? guide.marks : [],
+			warnEdge: state.lastFailure ? guide.warnEdge : null
+		}
 	}), !showLevels && !showSave && !exited && state.phase === "paused" && /* @__PURE__ */ React.createElement(Modal, {
 		title: t.paused,
-		eyebrow: t.pause,
 		className: "pause-modal"
 	}, /* @__PURE__ */ React.createElement("span", { className: "modal-symbol" }, /* @__PURE__ */ React.createElement(PackIcon, {
 		name: "pause",
@@ -7047,8 +6312,7 @@ function Game$1({ classLevel, lang, config, levels, progress, saveState, onFinis
 		onClick: exitGame
 	}, t.exit))), !showLevels && !showSave && !exited && ["success", "failed"].includes(state.phase) && /* @__PURE__ */ React.createElement(ResultModal, {
 		result: state.result,
-		reasonCode: state.run?.outcome.reasonCode,
-		levelHint,
+		reasonCode: state.run?.outcome.reasonCode ?? "weak",
 		saveLine: reporting.enabled && /* @__PURE__ */ React.createElement(SaveLine, {
 			attempt: reporting.attempts.at(-1),
 			saveState,
@@ -7056,7 +6320,10 @@ function Game$1({ classLevel, lang, config, levels, progress, saveState, onFinis
 			onRetrySave
 		}),
 		t,
-		onRetry: () => dispatch({ type: "RETRY" }),
+		onRetry: () => {
+			setHelpClosed(null);
+			dispatch({ type: "RETRY" });
+		},
 		onReplay: () => loadLevel(state.level),
 		onNext: () => loadLevel(levels[levelIndex + 1]),
 		onSelect: selectLevels,
@@ -7078,16 +6345,13 @@ function Game$1({ classLevel, lang, config, levels, progress, saveState, onFinis
 		t,
 		onRetrySave,
 		onClose: closeSave
-	}), exited && /* @__PURE__ */ React.createElement(Modal, {
-		title: t.exited,
-		eyebrow: t.brand
-	}, /* @__PURE__ */ React.createElement("p", null, t.exitBody), /* @__PURE__ */ React.createElement("button", {
+	}), exited && /* @__PURE__ */ React.createElement(Modal, { title: t.exited }, /* @__PURE__ */ React.createElement("p", null, t.exitBody), /* @__PURE__ */ React.createElement("button", {
 		className: "primary",
 		onClick: () => loadLevel(state.level)
 	}, t.back)));
 }
 // src/games/bridge-master/styles/bridge-master.css?inline
-var bridge_master_default = "/* Everything is scoped to .bridge-app so the game can live inside a host page (GameLab contract §10).\n   Look: the Junior \"Bridge Constructor\" design pack. Panels and buttons are the pack's SVG skins\n   (set as --skin-* custom properties by the game), cut into nine slices so corners stay round at any\n   size; the world behind them is layered 2D art (see the scene section). */\n.bridge-app {\n  --navy: #080f3a; --indigo: #1e1b7a; --royal: #3346ff; --violet: #7a3bff; --cyan: #2ee8ff;\n  --gold: #ffc736; --green: #22c55e; --off: #f8faff; --soft: #c7d2fe; --lav: #ebd9ff; --orange: #ff512b;\n  --ink: #181855; --night: #2a3a8f;\n  position: relative;\n  width: 100%;\n  height: 100%;\n  min-height: 0;\n  overflow: hidden;\n  font-family: Nunito, \"Segoe UI Rounded\", \"Trebuchet MS\", \"Segoe UI\", system-ui, sans-serif;\n  color: var(--off);\n  background: #1456e3;\n  font-synthesis: none;\n}\n.bridge-app, .bridge-app *, .bridge-app *::before, .bridge-app *::after { box-sizing: border-box; }\n:where(.bridge-app) button, :where(.bridge-app) a, :where(.bridge-app) [role=\"button\"] { -webkit-tap-highlight-color: transparent; }\n:where(.bridge-app) button { font: inherit; color: inherit; cursor: pointer; touch-action: manipulation; border: 0; background: none; transition: transform .14s, filter .14s; }\n:where(.bridge-app) button:disabled { cursor: default; }\n:where(.bridge-app) button:focus-visible, :where(.bridge-app) a:focus-visible, :where(.bridge-app) [role=\"button\"]:focus-visible { outline: 3px solid #fff; outline-offset: 3px; }\n:where(.bridge-app) a { color: inherit; text-decoration: none; }\n.pk-icon { display: block; flex-shrink: 0; pointer-events: none; user-select: none; }\n.mascot { display: block; max-width: none; pointer-events: none; user-select: none; -webkit-user-drag: none; filter: drop-shadow(0 6px 6px #0a104066); animation: mascot-in .18s ease-out; }\n\n.game-shell { position: absolute; inset: 0; }\n.scene-wrap { position: absolute; inset: 0; overflow: hidden; isolation: isolate; background: #1456e3; }\n.world-canvas, .bridge-scene, .scene-vignette { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }\n.scene-vignette { pointer-events: none; background: radial-gradient(130% 100% at 50% 46%, transparent 62%, #0d165030 100%); }\n.bridge-scene { touch-action: manipulation; }\n\n/* ----- Nodes and edges (SVG hit layer over the scene) ----- */\n.node-marker { cursor: pointer; outline: none; touch-action: manipulation; }\n.node-marker[aria-disabled=\"true\"] { cursor: default; }\n/* The skin always scales around its own centre; setting the origin only on :hover made the node slide when the pointer left. */\n.node-skin { transform-box: fill-box; transform-origin: center; transition: transform .16s ease-out, filter .16s; }\n.node-marker:not([aria-disabled=\"true\"]):hover .node-skin { transform: scale(1.12); }\n.node-marker:focus-visible .node-skin { filter: drop-shadow(0 0 3px #fff) drop-shadow(0 0 9px #fff); }\n.node-label { font-size: 15px; font-weight: 900; fill: #fff; }\n.road-guide { stroke: #f8faff; stroke-width: 2.5; stroke-dasharray: 10 10; stroke-linecap: round; opacity: .9; pointer-events: none; }\n.node-ring { transform-box: fill-box; transform-origin: center; animation: bm-ring 1.1s ease-out infinite; }\n.edge-hit { cursor: pointer; }\n.edge-hit:hover, .edge-hit:focus-visible { fill: #ffc73633; stroke: #ffc736; stroke-width: 2; outline: none; }\n.cost-pop { position: absolute; z-index: 5; transform: translate(-50%, -50%); font-size: 26px; font-weight: 900; color: #ff5a3c; -webkit-text-stroke: 6px #fff; paint-order: stroke fill; pointer-events: none; animation: bm-pop-up 1s ease-out forwards; }\n.cost-pop.gain { color: #14993a; }\n\n/* ----- HUD containers: they never block the scene, only their children do ----- */\n.hud-top, .hud-bottom { position: absolute; left: 0; right: 0; z-index: 6; pointer-events: none; }\n.hud-top > *, .hud-bottom > * { pointer-events: auto; }\n.hud-top { top: 0; display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: start; gap: 14px; padding: calc(14px + env(safe-area-inset-top)) 20px 8px; }\n.hud-left { display: flex; align-items: flex-start; gap: 12px; min-width: 0; justify-self: start; }\n.hud-center { display: flex; flex-direction: column; align-items: center; gap: 10px; }\n.hud-right { display: flex; align-items: center; gap: 12px; justify-self: end; }\n.hud-bottom { bottom: 0; display: flex; flex-direction: column; align-items: center; gap: 22px; padding: 8px 16px calc(18px + env(safe-area-inset-bottom)); }\n\n/* Keyboard focus on a skinned button is a white glow that follows its rounded shape, not a square outline. */\n.primary:focus-visible, .test-button:focus-visible, .gl-cta:focus-visible, .secondary:focus-visible, .material-button:focus-visible, .hud-levels:focus-visible, .icon-button:focus-visible, .tour-next:focus-visible { outline: none; filter: drop-shadow(0 0 3px #fff) drop-shadow(0 0 10px #fff); }\n.level-choice:focus-visible { outline: none; filter: drop-shadow(0 0 3px #fff) drop-shadow(0 0 8px #fff); }\n.hud-round:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }\n\n/* ----- Skins: buttons (default / hover / pressed / disabled) ----- */\n.primary, .test-button, .gl-cta { --b-default: var(--skin-button-primary-default); --b-hover: var(--skin-button-primary-hover); --b-pressed: var(--skin-button-primary-pressed); --b-disabled: var(--skin-button-primary-disabled); }\n.secondary, .material-button { --b-default: var(--skin-button-secondary-default); --b-hover: var(--skin-button-secondary-hover); --b-pressed: var(--skin-button-secondary-pressed); --b-disabled: var(--skin-button-secondary-disabled); }\n.material-button.active { --b-default: var(--skin-button-selected-default); --b-hover: var(--skin-button-selected-hover); --b-pressed: var(--skin-button-selected-pressed); --b-disabled: var(--skin-button-selected-disabled); }\n.hud-levels, .icon-button, .edit-tools .icon-button { --b-default: var(--skin-button-dark-default); --b-hover: var(--skin-button-dark-hover); --b-pressed: var(--skin-button-dark-pressed); --b-disabled: var(--skin-button-dark-disabled); }\n.primary, .test-button, .gl-cta, .secondary, .material-button, .hud-levels, .icon-button, .edit-tools .icon-button {\n  border: 0 solid transparent;\n  border-image: var(--b-default) 30 fill / 30px stretch;\n  border-image-outset: 7px 8px 14px 8px;\n  background: none;\n}\n.primary:not(:disabled):hover, .test-button:not(:disabled):hover, .gl-cta:not(:disabled):hover, .secondary:not(:disabled):hover, .material-button:not(:disabled):hover, .hud-levels:not(:disabled):hover, .icon-button:not(:disabled):hover { border-image-source: var(--b-hover); }\n.primary:not(:disabled):active, .test-button:not(:disabled):active, .gl-cta:not(:disabled):active, .secondary:not(:disabled):active, .material-button:not(:disabled):active, .hud-levels:not(:disabled):active, .icon-button:not(:disabled):active { border-image-source: var(--b-pressed); transform: translateY(2px); }\n.primary:disabled, .test-button:disabled, .gl-cta:disabled, .secondary:disabled, .material-button:disabled, .hud-levels:disabled, .icon-button:disabled { border-image-source: var(--b-disabled); }\n\n.primary, .secondary { display: inline-flex; justify-content: center; align-items: center; gap: 10px; min-height: 58px; padding: 0 30px; font-size: 20px; font-weight: 800; color: var(--off); }\n.secondary { color: #fff; }\n.primary svg, .primary .pk-icon { width: 24px; height: 24px; }\n\n/* Round HUD buttons (back, sound, pause): the pack has no circle skin, so this uses its panel colours. */\n.hud-btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 56px; min-width: 56px; padding: 0 24px; font-size: 18px; font-weight: 800; color: var(--off); filter: drop-shadow(0 8px 10px #0a104055); }\n.hud-btn:not(:disabled):hover { filter: drop-shadow(0 8px 10px #0a104055) brightness(1.12); }\n.hud-round { width: 56px; padding: 0; border-radius: 50%; background: linear-gradient(180deg, #656bb7, #29265f); border: 2px solid #a5baff; box-shadow: inset 0 2px 0 #ffffff66; }\n.hud-round:not(:disabled):active { transform: translateY(2px); }\n.hud-round:disabled { opacity: .5; }\n.hud-round .pk-icon { width: 28px; height: 28px; }\n.hud-levels .hud-levels-icon { display: none; }\n\n/* ----- HUD panels ----- */\n.level-card, .budget { border: 0 solid transparent; border-image: var(--skin-panel-hud) 36 fill / 36px stretch; border-image-outset: 7px 5px 5px 5px; filter: drop-shadow(0 8px 10px #0a104055); }\n.level-card { display: grid; grid-template-columns: auto minmax(0, 1fr); grid-template-areas: \"num copy\" \"num prog\"; column-gap: 14px; row-gap: 4px; align-items: center; min-width: 0; max-width: 360px; padding: 10px 26px 10px 14px; }\n.level-number { grid-area: num; display: grid; place-items: center; width: 60px; height: 66px; font-size: 27px; font-weight: 900; color: #192344; background: var(--skin-badge-level) center / 100% 100% no-repeat; }\n.level-copy { grid-area: copy; min-width: 0; }\n/* The \"Level 3 / 20\" line stays for screen readers; the badge and the dots show the same thing. */\n.eyebrow { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }\n.level-card h1 { margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 22px; line-height: 1.15; font-weight: 800; color: var(--off); }\n.level-progress { grid-area: prog; display: flex; gap: 5px; }\n.level-progress > span { flex: 0 0 auto; width: 30px; height: 30px; display: grid; place-items: center; font-size: 14px; font-weight: 800; color: var(--off); background: var(--skin-level-dot-idle) center / contain no-repeat; }\n.level-progress svg { fill: currentColor; stroke: none; }\n.level-progress .current { color: #17214a; background-image: var(--skin-level-dot-active); }\n.level-progress .complete:not(.current) { background-image: var(--skin-level-dot-complete); }\n\n.budget { position: relative; width: 400px; padding: 14px 30px 12px; }\n.budget-main { display: flex; align-items: center; justify-content: space-between; gap: 12px; }\n.budget-label { display: inline-flex; align-items: center; gap: 10px; font-size: 19px; font-weight: 800; }\n.budget strong { font-size: 25px; line-height: 1; font-weight: 800; font-variant-numeric: tabular-nums; }\n.plank-stack { position: relative; width: 42px; height: 32px; flex-shrink: 0; }\n.plank-stack i { position: absolute; left: 2px; width: 38px; height: 10px; border-radius: 3px; background: linear-gradient(180deg, #ffba54, #bd5d1e); border: 1.5px solid #a64d19; box-shadow: 0 2px 2px #0a104066, inset 0 1px 0 #ffd58e; }\n.plank-stack i:nth-child(1) { top: 19px; rotate: -3deg; }\n.plank-stack i:nth-child(2) { top: 10px; rotate: 4deg; left: 4px; }\n.plank-stack i:nth-child(3) { top: 1px; rotate: -2deg; }\n.budget-track { height: 22px; margin: 9px 54px 0 0; border: 0 solid transparent; border-image: var(--skin-progress-track) 14 fill / 14px stretch; border-image-outset: 3px; }\n.budget-track span { display: block; height: 100%; min-width: 24px; margin: 0; border: 0 solid transparent; border-image: var(--skin-progress-fill) 12 fill / 12px stretch; border-image-outset: 0; transition: width .35s cubic-bezier(.3, 1.4, .5, 1); }\n.budget.is-low .budget-track span { filter: hue-rotate(150deg) saturate(1.6) brightness(1.05); }\n.budget.is-low strong { color: #ffb4a0; animation: bm-pulse .8s ease-in-out infinite; }\n.budget-footnote { display: flex; justify-content: flex-start; gap: 6px; margin-top: 5px; font-size: 14px; font-weight: 700; color: var(--soft); }\n.budget-footnote b { color: #fff; }\n.budget-logs { position: absolute; right: -6px; bottom: -4px; width: 78px; height: auto; pointer-events: none; filter: drop-shadow(0 4px 3px #0a104088); }\n.goal-target, .scene-status { border: 0 solid transparent; border-image-width: 28px; border-image-slice: 28; border-image-repeat: stretch; border-image-outset: 7px 5px 5px 5px; }\n.goal-target { display: inline-flex; align-items: center; gap: 10px; padding: 8px 30px 8px 24px; font-size: 18px; font-weight: 800; color: var(--off); border-image-source: var(--skin-pill-dark); border-image-slice: 28 fill; filter: drop-shadow(0 6px 8px #0a104055); }\n.goal-target .pk-icon { width: 26px; height: 26px; }\n\n/* ----- Robot hint bubble: the robot stands on its left and peeks over the toolbar ----- */\n.hint-bar { position: relative; display: flex; align-items: center; width: min(100%, 580px); min-height: 80px; padding: 12px 30px 16px 118px; font-size: 17px; font-weight: 800; line-height: 1.3; color: var(--ink);\n  border: 0 solid transparent; border-image: var(--skin-speech-bubble) 40 40 44 40 fill / 40px 40px 44px 40px stretch; border-image-outset: 7px 8px 23px 8px; filter: drop-shadow(0 8px 10px #0a104044); }\n.hint-avatar-wrap { display: contents; }\n.hint-avatar { position: absolute; left: -16px; bottom: -40px; height: 136px; width: auto; z-index: 2; }\n.hint-copy { display: block; min-width: 0; }\n.hint-text { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }\n.hint-label { position: absolute; left: 118px; top: -24px; padding: 4px 18px; border-radius: 20px; font-size: 13.5px; font-weight: 800; letter-spacing: .6px; color: #fff; background: #5238cd; border: 2px solid #b7a5ff; box-shadow: 0 4px 8px #0a104044; }\n.hint-counter { display: none; }\n.hint-bar.warning { color: #7a1a0c; }\n.hint-bar.warning .hint-label { background: #d93a1e; border-color: #ffb4a0; }\n\n/* ----- Build dock ----- */\n.toolbar { display: flex; align-items: center; gap: 14px; max-width: 100%; padding: 18px 26px; border: 0 solid transparent; border-image: var(--skin-panel-toolbar) 44 fill / 44px stretch; border-image-outset: 7px 5px 5px 5px; filter: drop-shadow(0 10px 16px #0a104066); }\n.tool-heading { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }\n.tool-materials { display: flex; gap: 12px; }\n.material-button { position: relative; display: flex; align-items: center; gap: 12px; min-width: 232px; min-height: 70px; padding: 6px 22px 6px 12px; text-align: left; color: #fff; }\n.material-button.active { color: #19204d; }\n.material-button .pk-icon { width: 46px; height: 46px; padding: 10px; border-radius: 50%; background: #222c78; border: 2px solid #ffffff55; }\n.tool-materials .material-button:nth-child(2) .pk-icon { background: radial-gradient(circle at 35% 30%, #a6b9ff, #4f67ee); }\n.material-button > span { display: flex; flex-direction: column; font-size: 21px; font-weight: 800; line-height: 1.15; }\n.material-button small { font-size: 13px; font-weight: 600; opacity: .88; }\n.material-check { position: absolute; top: -12px; right: -8px; width: 32px; height: 32px; filter: drop-shadow(0 2px 3px #0a104066); }\n.edit-tools { display: flex; gap: 10px; }\n.edit-tools .icon-button { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; width: 76px; min-width: 0; height: 70px; padding: 0; font-weight: 700; color: var(--soft); }\n.edit-tools .icon-button .pk-icon { width: 28px; height: 28px; }\n.edit-tools .icon-button:disabled { opacity: .72; }\n.edit-tools span { font-size: 13px; }\n.test-button { display: inline-flex; align-items: center; justify-content: center; gap: 10px; min-width: 276px; min-height: 76px; padding: 0 34px; font-size: 24px; font-weight: 800; color: var(--off); animation: bm-cta 2.2s ease-in-out infinite; }\n.test-button .pk-icon { width: 28px; height: 28px; }\n.test-button.tutorial-ready { outline: 4px solid var(--gold); outline-offset: 8px; border-radius: 28px; }\n.keycap, .keyboard-note { display: none; }\n\n/* ----- Scene chips ----- */\n.hud-buttons { display: flex; align-items: center; gap: 12px; }\n.scene-status { display: flex; align-items: center; gap: 10px; white-space: nowrap; padding: 9px 26px 9px 20px; font-size: 17px; font-weight: 800; color: #163169; border-image-source: var(--skin-pill-cyan); border-image-slice: 28 fill; pointer-events: none; }\n.scene-status .pk-icon { width: 24px; height: 24px; filter: brightness(0) opacity(.75); }\n.scene-status .is-live { filter: brightness(0) opacity(.75); animation: bm-breathe 1s infinite; }\n.countdown { position: absolute; inset: 0; z-index: 7; display: flex; flex-direction: column; align-items: center; justify-content: center; pointer-events: none; }\n.countdown > span { font-size: 160px; line-height: 1; font-weight: 900; color: #fff; -webkit-text-stroke: 14px #1e1b7a; paint-order: stroke fill; text-shadow: 0 10px 0 #1e1b7a; animation: bm-count .95s cubic-bezier(.2, 1.6, .4, 1) both; }\n.countdown small { margin-top: 8px; font-size: 21px; font-weight: 900; letter-spacing: 3px; color: #fff; text-shadow: 0 2px 0 #1e1b7a, 0 0 14px #1e1b7a; }\n\n@keyframes bm-breathe { 50% { opacity: .45; } }\n@keyframes bm-ring { 0% { transform: scale(.8); opacity: 1; } 100% { transform: scale(1.8); opacity: 0; } }\n@keyframes bm-bob { 50% { transform: translateY(-3px); } }\n@keyframes bm-pulse { 50% { transform: scale(1.12); } }\n@keyframes bm-cta { 0%, 100% { filter: drop-shadow(0 0 0 #22c55e00); } 50% { filter: drop-shadow(0 0 14px #22c55eaa); } }\n@keyframes bm-count { 0% { transform: scale(2.4); opacity: 0; } 28% { transform: scale(1); opacity: 1; } 82% { transform: scale(1); opacity: 1; } 100% { transform: scale(.7); opacity: 0; } }\n@keyframes bm-pop-up { 0% { opacity: 0; transform: translate(-50%, -30%) scale(.6); } 15% { opacity: 1; transform: translate(-50%, -60%) scale(1.25); } 100% { opacity: 0; transform: translate(-50%, -190%) scale(1); } }\n@keyframes mascot-in { from { opacity: 0; transform: translateY(6px); } }\n\n/* ----- Smaller laptop windows: a tighter dock ----- */\n@media (max-width: 1240px) {\n  .level-progress { display: none; }\n  .toolbar { gap: 10px; padding: 14px 18px; }\n  .tool-materials { gap: 8px; }\n  .material-button { min-width: 190px; padding-right: 16px; }\n  .material-button > span { font-size: 19px; }\n  .edit-tools { gap: 6px; }\n  .edit-tools .icon-button { width: 66px; }\n  .test-button { min-width: 220px; font-size: 21px; padding: 0 24px; }\n}\n/* ----- Laptop windows: the level list keeps only a grid icon, the material panel narrows ----- */\n@media (max-width: 1400px) {\n  .hud-levels { padding: 0; width: 56px; }\n  .hud-levels .hud-levels-text { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }\n  .hud-levels .hud-levels-icon { display: block; }\n  .budget { width: 360px; }\n  .level-card h1 { font-size: 21px; }\n}\n@media (max-width: 1180px) {\n  .budget { width: 320px; padding-left: 24px; padding-right: 24px; }\n  .level-card { max-width: 300px; }\n}\n/* ----- Phones and small tablets in portrait: a slim HUD so the game gets the screen -----\n   Top: back, levels, level card with dots, sound, pause; then ONE panel with material and the star goal;\n   then the mode chip. Bottom: a compact hint bubble with a round robot avatar and a single dock row\n   (Road, Support | undo, delete, redo | a green play button). Labels return on wider tablets. */\n@media (max-width: 900px) {\n  .hud-top { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: \"left right\" \"center center\"; gap: 8px; padding: calc(8px + env(safe-area-inset-top)) 8px 40px; }\n  .hud-left { grid-area: left; width: 100%; gap: 6px; align-items: center; }\n  .hud-right { grid-area: right; gap: 6px; }\n  .hud-buttons { gap: 6px; }\n  .hud-btn { min-width: 40px; min-height: 40px; }\n  .hud-round { width: 40px; }\n  .hud-round .pk-icon { width: 21px; height: 21px; }\n  .hud-levels { width: 40px; min-height: 40px; }\n  .level-card { flex: 1; min-width: 0; max-width: none; padding: 4px 14px 4px 6px; grid-template-areas: \"num copy\" \"num prog\"; column-gap: 8px; row-gap: 1px; border-image-width: 28px; }\n  .level-number { width: 34px; height: 38px; font-size: 16px; }\n  .level-card h1 { font-size: 15px; line-height: 1.1; }\n  .level-progress { display: flex; gap: 3px; }\n  .level-progress > span { width: 20px; height: 20px; font-size: 11px; }\n\n  /* One panel: material (with its bar) | star goal */\n  .hud-center { grid-area: center; display: flex; flex-direction: row; align-items: center; width: 100%; gap: 0; padding: 6px 12px; border: 0 solid transparent; border-image: var(--skin-panel-hud) 36 fill / 28px stretch; border-image-outset: 6px 5px 5px 5px; filter: drop-shadow(0 6px 8px #0a104055); }\n  .hud-center .budget { flex: 1 1 auto; min-width: 0; width: auto; padding: 0 12px 0 0; border: 0; border-image: none; filter: none; }\n  .hud-center .goal-target { flex: 0 0 auto; align-self: stretch; padding: 0 0 0 12px; border: 0; border-image: none; filter: none; border-left: 1px solid #ffffff40; border-radius: 0; font-size: 12px; line-height: 1.15; gap: 7px; }\n  .goal-target .pk-icon { display: block; width: 22px; height: 22px; }\n  .budget strong { font-size: 17px; white-space: nowrap; }\n  .budget-label { font-size: 13px; gap: 6px; white-space: nowrap; }\n  .plank-stack { display: block; width: 32px; height: 26px; transform: scale(.78); transform-origin: left center; margin-right: -6px; }\n  .budget-footnote, .budget-logs { display: none; }\n  .budget-track { height: 15px; margin: 4px 0 0; border-image-width: 10px; border-image-slice: 14 fill; border-image-outset: 2px; }\n  .scene-status { position: absolute; left: 8px; bottom: 6px; top: auto; margin: 0; font-size: 13px; padding: 4px 16px 4px 12px; border-image-width: 20px; }\n  .scene-status .pk-icon { width: 18px; height: 18px; }\n\n  .hud-bottom { gap: 20px; padding: 4px 8px calc(8px + env(safe-area-inset-bottom)); }\n  /* Hint: the robot is a round avatar inside the bubble */\n  .hint-bar { width: 100%; min-height: 56px; padding: 8px 14px 12px 72px; font-size: 14px; border-image-width: 26px 26px 30px 26px; border-image-outset: 5px 6px 16px 6px; }\n  .hint-avatar-wrap { display: block; position: absolute; left: 10px; top: 50%; width: 52px; height: 52px; overflow: hidden; border-radius: 50%; border: 2px solid #fff; background: radial-gradient(circle at 50% 30%, #ffe9d6, #cdbcff); transform: translateY(-56%); box-shadow: 0 3px 6px #0a104055; }\n  .hint-avatar-wrap .hint-avatar { left: 50%; top: 3px; bottom: auto; width: auto; height: 118px; border-radius: 0; transform: translateX(-50%); filter: none; animation: none; }\n  .hint-label { left: 72px; top: -16px; padding: 2px 12px; font-size: 11px; }\n  .hint-bar::after { display: none; }\n\n  /* Dock: one row; the play button is just the green icon */\n  .toolbar { flex-wrap: nowrap; justify-content: center; gap: 5px; width: 100%; padding: 8px 8px 10px; border-image-width: 28px; }\n  .toolbar { justify-content: space-evenly; }\n  .tool-materials { flex: 0 0 auto; min-width: 0; gap: 6px; }\n  /* Phones: icons only, no captions (every button keeps its accessible name) */\n  .material-button { flex: 0 0 auto; width: 54px; min-width: 0; min-height: 48px; padding: 3px; justify-content: center; gap: 0; border-image-width: 22px; border-image-slice: 30 fill; }\n  .material-button .pk-icon { width: 32px; height: 32px; padding: 7px; }\n  .material-button > span { display: none; }\n  .material-check { top: -8px; right: -5px; width: 22px; height: 22px; }\n  .edit-tools { flex: 0 0 auto; gap: 4px; }\n  .edit-tools .icon-button { width: 44px; height: 48px; border-image-width: 20px; border-image-slice: 30 fill; }\n  .edit-tools .icon-button .pk-icon { width: 20px; height: 20px; }\n  .edit-tools span { display: none; }\n  .test-button { flex: 0 0 auto; width: 54px; min-width: 0; min-height: 48px; padding: 0; gap: 0; border-image-width: 22px; border-image-slice: 30 fill; }\n  .test-button .pk-icon { width: 22px; height: 22px; }\n  .test-button > span:first-of-type { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }\n  .countdown > span { font-size: 112px; -webkit-text-stroke-width: 10px; }\n}\n/* Narrow phones: the dock cannot fit one row, so Road/Support get their own row */\n@media (max-width: 374px) {\n  .level-progress { display: none; }\n  .hud-center .goal-target { font-size: 11px; max-width: 112px; gap: 5px; }\n  .goal-target .pk-icon { width: 18px; height: 18px; }\n  .toolbar { gap: 3px; padding-left: 6px; padding-right: 6px; }\n  .tool-materials { gap: 4px; }\n  .material-button { width: 48px; }\n  .edit-tools { gap: 3px; }\n  .edit-tools .icon-button { width: 40px; }\n  .test-button { width: 48px; }\n}\n/* Tablets in portrait: bigger type, the dock gets its labels back */\n@media (min-width: 600px) and (max-width: 900px) {\n  .hud-top { padding: calc(12px + env(safe-area-inset-top)) 14px 46px; gap: 10px; }\n  .hud-btn, .hud-levels { min-width: 48px; min-height: 48px; }\n  .hud-round { width: 48px; }\n  .level-card { padding: 6px 18px 6px 8px; }\n  .level-number { width: 42px; height: 46px; font-size: 19px; }\n  .level-card h1 { font-size: 18px; }\n  .level-progress > span { width: 24px; height: 24px; font-size: 12px; }\n  .hud-center { padding: 8px 18px; }\n  .budget strong { font-size: 20px; }\n  .budget-label { font-size: 15px; }\n  .goal-target { font-size: 15px; }\n  .scene-status { font-size: 15px; padding: 5px 18px 5px 14px; }\n  .hint-bar { min-height: 68px; padding-left: 92px; font-size: 17px; }\n  .hint-avatar { width: 64px; height: 64px; left: 14px; }\n  .hint-label { left: 92px; font-size: 12px; }\n  .toolbar { gap: 8px; padding: 10px 14px 12px; }\n  .material-button { width: auto; min-height: 56px; padding: 3px 16px 3px 10px; gap: 8px; justify-content: flex-start; }\n  .material-button .pk-icon { width: 36px; height: 36px; padding: 8px; }\n  .material-button > span { display: flex; font-size: 17px; }\n  .edit-tools .icon-button { width: 62px; height: 58px; }\n  .edit-tools span { display: block; font-size: 11px; }\n  .test-button { flex: 1 1 auto; width: auto; min-height: 58px; padding: 0 18px; gap: 8px; font-size: 18px; }\n  .test-button > span:first-of-type { position: static; width: auto; height: auto; clip: auto; }\n}\n/* ----- Short screens (landscape phones, small windows): one tight HUD row, hint only when something is wrong ----- */\n@media (max-height: 560px) {\n  .hud-top { grid-template-columns: auto minmax(0, 1fr) auto; grid-template-areas: none; padding: calc(8px + env(safe-area-inset-top)) 12px 4px; gap: 10px; align-items: center; }\n  .hud-left, .hud-center, .hud-right { grid-area: auto; width: auto; }\n  .hud-left { gap: 8px; }\n  .hud-center { flex-direction: column; align-items: center; justify-self: center; width: 100%; max-width: 340px; }\n  .hud-btn, .hud-round { min-height: 44px; min-width: 44px; }\n  .hud-round { width: 44px; }\n  .hud-levels { width: 44px; }\n  .level-card { flex: none; max-width: 230px; padding: 4px 14px 4px 6px; grid-template-areas: \"num copy\"; column-gap: 8px; }\n  .level-number { width: 34px; height: 38px; font-size: 15px; }\n  .level-card h1 { font-size: 14px; }\n  .level-progress, .goal-target, .budget-footnote, .budget-logs, .plank-stack, .scene-status { display: none; }\n  .budget { flex: none; width: 100%; min-width: 0; padding: 5px 16px 6px; }\n  .budget strong { font-size: 16px; }\n  .budget-label { font-size: 12px; }\n  .budget-track { height: 12px; margin: 3px 0 0; }\n  .hud-bottom { gap: 0; padding: 0 12px calc(8px + env(safe-area-inset-bottom)); }\n  .hint-bar:not(.warning) { position: absolute; width: 1px; height: 1px; min-height: 0; padding: 0; overflow: hidden; clip: rect(0 0 0 0); border: 0; filter: none; }\n  .hint-bar.warning { position: absolute; left: 50%; bottom: calc(100% + 10px); transform: translateX(-50%); width: min(560px, calc(100% - 20px)); min-height: 52px; padding: 8px 16px 10px 76px; font-size: 13px; pointer-events: none; border-image-width: 22px 22px 26px 22px; }\n  .hint-bar.warning .hint-avatar { left: 0; bottom: -4px; height: 68px; }\n  .hint-bar.warning .hint-label { left: 76px; top: -13px; padding: 2px 10px; font-size: 10px; }\n  .toolbar { flex-wrap: nowrap; gap: 8px; padding: 8px 12px 10px; border-image-width: 24px; }\n  .tool-materials { flex: 0 1 auto; min-width: 0; gap: 6px; }\n  .material-button { min-width: 0; min-height: 48px; padding: 3px 10px 3px 6px; gap: 6px; }\n  .material-button .pk-icon { width: 30px; height: 30px; padding: 6px; }\n  .material-button > span { font-size: 13px; }\n  .edit-tools { gap: 4px; }\n  .edit-tools .icon-button { width: 48px; height: 48px; }\n  .edit-tools span { display: none; }\n  .test-button { flex: 0 1 190px; min-width: 0; min-height: 48px; padding: 0 14px; font-size: 15px; white-space: nowrap; }\n  .countdown > span { font-size: 90px; -webkit-text-stroke-width: 8px; }\n}\n\n/* ===== Dialogs: the pack's modal frame, violet cards, gold/green accents ===== */\n.modal-backdrop { position: absolute; inset: 0; z-index: 20; display: grid; place-items: center; overflow: hidden; padding: 20px; background: #061831ad; backdrop-filter: blur(6px); }\n.modal { position: relative; width: min(500px, 100%); max-height: 100%; overflow: auto; overscroll-behavior: contain; text-align: center; color: var(--off); padding: 44px 46px 38px;\n  border: 0 solid transparent; border-image: var(--skin-modal-frame) 64 fill / 64px stretch; border-image-outset: 10px; animation: bm-modal-in .25s ease-out; }\n.modal-eyebrow { display: block; margin-bottom: 12px; font-size: 13px; font-weight: 800; letter-spacing: 2px; color: var(--gold); }\n.modal h2 { margin: 0; font-size: 34px; line-height: 1.1; font-weight: 800; color: #fff; text-shadow: 0 2px 0 #1e1b7a, 0 0 22px #7aa0ff55; }\n.modal p { margin: 16px 0; font-size: 16px; line-height: 1.5; font-weight: 600; color: var(--soft); }\n.modal > .primary, .modal > .secondary { width: 100%; }\n.modal-mascot { display: block; height: 124px; width: auto; margin: 10px auto 4px; }\n.modal-symbol { display: grid; place-items: center; width: 84px; height: 84px; margin: 20px auto 14px; border: 0 solid transparent; border-image: var(--skin-icon-tile-purple) 25 fill / 25px stretch; border-image-outset: 7px 5px 5px 5px; }\n.modal-symbol .pk-icon { width: 40px; height: 40px; }\n.modal-actions { display: grid; gap: 14px; margin-top: 6px; }\n.text-button { min-height: 38px; padding: 6px 10px; font-size: 15px; font-weight: 700; color: var(--soft); text-decoration: underline; text-underline-offset: 4px; }\n.text-button:hover { color: #fff; }\n.icon-button { display: inline-flex; align-items: center; justify-content: center; min-width: 52px; height: 52px; padding: 0 10px; color: var(--off); }\n.icon-button .pk-icon, .icon-button svg { width: 22px; height: 22px; }\n.stars { display: flex; justify-content: center; align-items: center; gap: 12px; margin: 14px 0 8px; }\n.stars svg { width: 52px; height: 52px; stroke-width: 1.4; }\n.stars svg:nth-child(2) { width: 66px; height: 66px; transform: translateY(-6px); }\n.stars .earned { color: #fff6b2; fill: var(--gold); filter: drop-shadow(0 4px 0 #b8740088) drop-shadow(0 0 10px #ffc73688); animation: bm-star .7s cubic-bezier(.2, 1.9, .4, 1) both; animation-delay: calc(var(--i, 1) * .22s + .2s); }\n.stars .empty { color: #7e8bd8; fill: #ffffff14; }\n.result-stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin: 18px 0 10px; }\n.result-stats > div { padding: 12px 6px 10px; border: 0 solid transparent; border-image: var(--skin-panel-tip) 32 fill / 24px stretch; border-image-outset: 6px 4px 4px 4px; }\n.result-stats strong { display: block; font-size: 28px; font-weight: 800; color: #fff; }\n.result-stats span { font-size: 12px; font-weight: 700; color: var(--soft); }\n.modal .attempt-summary { margin: 12px 0 18px; font-size: 13px; color: var(--soft); }\n.confetti { position: absolute; inset: 0; z-index: 0; overflow: hidden; pointer-events: none; border-radius: inherit; }\n.confetti i { position: absolute; top: -18px; border-radius: 2px; animation: bm-confetti var(--fall, 2s) ease-in var(--delay, 0s) both; }\n.result-modal > :not(.confetti) { position: relative; z-index: 1; }\n.levels-modal { width: min(560px, 100%); }\n.level-grid { display: grid; gap: 12px; margin: 18px 0; }\n.level-choice { width: 100%; display: flex; align-items: center; gap: 14px; min-height: 76px; padding: 12px 18px 12px 14px; text-align: left; color: #fff; border: 0 solid transparent; border-image: var(--skin-panel-card) 36 fill / 30px stretch; border-image-outset: 6px 4px 4px 4px; }\n.level-choice:hover { filter: brightness(1.1); }\n.level-choice.is-current { filter: brightness(1.12) drop-shadow(0 0 10px #ffc73688); }\n.level-choice > span:first-child { flex-shrink: 0; display: grid; place-items: center; width: 44px; height: 44px; font-size: 16px; font-weight: 800; color: var(--off); background: var(--skin-level-dot-idle) center / contain no-repeat; }\n.level-choice.is-complete > span:first-child { background-image: var(--skin-level-dot-complete); }\n.level-choice.is-current > span:first-child { color: #17214a; background-image: var(--skin-level-dot-active); }\n.level-choice > div { min-width: 0; }\n.level-choice b { font-size: 17px; font-weight: 800; }\n.level-choice em { display: inline-block; margin-left: 8px; padding: 2px 9px; font-size: 11px; font-weight: 800; font-style: normal; color: #2b2247; background: var(--gold); border-radius: 999px; vertical-align: middle; }\n.level-choice small { display: block; margin-top: 3px; font-size: 13px; font-weight: 600; color: var(--lav); }\n.level-choice > span:last-child { margin-left: auto; font-size: 18px; letter-spacing: 1px; white-space: nowrap; color: #ffffff77; }\n.level-choice.is-complete > span:last-child { color: var(--gold); }\n.level-footer { display: flex; align-items: center; gap: 14px; }\n.level-footer > .secondary { flex: 1; }\n.level-pagination { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex: 1.5; }\n.level-pagination > span { font-size: 14px; font-weight: 800; color: #fff; white-space: nowrap; font-variant-numeric: tabular-nums; }\n.level-pagination .icon-button { flex-shrink: 0; min-width: 56px; }\n.previous-page svg, .previous-page .pk-icon { transform: rotate(180deg); }\n\n/* ===== Save status (GameLab contract §7) ===== */\n.save-chip-group { display: flex; align-items: center; gap: 8px; margin-right: 6px; min-width: 0; }\n.save-chip { display: inline-flex; align-items: center; gap: 8px; min-height: 48px; max-width: 240px; padding: 0 18px; border-radius: 999px; font-size: 14px; font-weight: 800; color: #fff; background: linear-gradient(180deg, #656bb7, #29265f); border: 2px solid #a5baff; box-shadow: inset 0 2px 0 #ffffff55; }\n.save-chip span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }\n.save-chip.is-error { color: #ffc9bb; border-color: #ff8a70; }\n.save-chip.is-queued, .save-chip.is-saving, .save-chip.is-idle { color: #ffe08a; }\n.save-chip.is-saved { color: #8dffa6; border-color: #7be28f; }\n.save-icon { flex-shrink: 0; }\n.save-icon.is-saving { animation: bm-spin 1s linear infinite; }\n@keyframes bm-spin { to { transform: rotate(360deg); } }\n.save-retry { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 44px; padding: 0 18px; border-radius: 999px; font-size: 14px; font-weight: 800; color: #05340f; white-space: nowrap; background: linear-gradient(180deg, #7dff85, #05bf25); border: 2px solid #b8ffab; }\n.save-retry:hover { filter: brightness(1.08); }\n.save-line { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 8px; margin: -4px 0 14px; font-size: 13px; font-weight: 700; color: var(--soft); }\n.save-line.is-error { color: #ffb4a0; }\n.save-line.is-queued, .save-line.is-saving, .save-line.is-idle { color: #ffe08a; }\n.save-line.is-saved { color: #8dffa6; }\n.save-line .save-retry { min-height: 40px; }\n.save-modal { width: min(540px, 100%); }\n.save-list { list-style: none; margin: 16px 0; padding: 0; display: grid; gap: 10px; max-height: min(320px, 42vh); overflow: auto; text-align: left; }\n.save-list li { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; padding: 12px 16px; border-radius: 18px; background: #ffffff14; border: 2px solid #ffffff2b; }\n.save-list b { font-size: 14px; }\n.save-list small { margin-left: auto; font-size: 12px; color: var(--soft); }\n.save-state { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; font-weight: 700; color: var(--soft); }\n.save-state.is-error { color: #ffb4a0; } .save-state.is-saved { color: #8dffa6; }\n.save-state.is-queued, .save-state.is-saving, .save-state.is-idle { color: #ffe08a; }\n.save-list .save-retry { margin-left: auto; min-height: 38px; }\n@media (max-width: 760px) {\n  .save-chip span { display: none; }\n  .save-chip { min-width: 46px; padding: 0; justify-content: center; }\n  .save-retry { font-size: 0; gap: 0; min-width: 46px; padding: 0; }\n  .save-list .save-retry, .save-line .save-retry { font-size: 14px; gap: 6px; padding: 0 16px; }\n}\n@media (max-width: 560px) {\n  .is-gamelab .brand > span:last-child { display: none; }\n  .is-gamelab .site-header { gap: 8px; }\n  .is-gamelab .header-actions { gap: 4px; }\n}\n\n@keyframes bm-modal-in { from { opacity: 0; transform: translateY(12px) scale(.97); } to { opacity: 1; transform: none; } }\n@keyframes bm-star { 0% { transform: scale(0) rotate(-40deg); } 100% { transform: scale(1) rotate(0); } }\n@keyframes bm-confetti { 0% { transform: translateY(0) rotate(0); opacity: 1; } 100% { transform: translateY(560px) rotate(var(--spin, 300deg)); opacity: .9; } }\n@media (prefers-reduced-motion: reduce) {\n  .bridge-app *, .bridge-app *::before, .bridge-app *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }\n  .cost-pop, .confetti { display: none; }\n  .stars .earned { transform: none; }\n}\n/* While a dialog is open the screen behind it is inert: freeze its animations (and save the battery). */\n.bridge-app [inert], .bridge-app [inert] * { animation-play-state: paused !important; }\n\n/* Compact dialogs on small screens */\n@media (max-width: 700px) {\n  .modal-backdrop { padding: 12px; }\n  .modal { padding: 34px 26px 28px; border-image-width: 44px; }\n  .modal h2 { font-size: 28px; }\n  .modal-mascot { height: 96px; }\n  .level-choice { padding: 8px 12px 8px 10px; gap: 10px; min-height: 64px; border-image-width: 24px; }\n  .level-choice b { font-size: 14px; }\n  .level-choice small { font-size: 11px; }\n  .level-choice > span:last-child { font-size: 14px; letter-spacing: 0; }\n  .level-choice em { display: none; }\n  .stars svg { width: 42px; height: 42px; }\n  .stars svg:nth-child(2) { width: 54px; height: 54px; }\n}\n@media (max-height: 780px) {\n  .modal { padding: 28px 30px 24px; border-image-width: 44px; }\n  .modal h2 { font-size: 26px; }\n  .modal p { margin: 10px 0; font-size: 14px; line-height: 1.4; }\n  .modal-mascot, .modal-symbol { display: none; }\n  .modal .primary, .modal .secondary { min-height: 48px; font-size: 17px; }\n  .stars { margin: 8px 0 4px; }\n  .stars svg { width: 34px; height: 34px; }\n  .stars svg:nth-child(2) { width: 44px; height: 44px; transform: none; }\n  .result-stats { margin: 10px 0 6px; }\n  .result-stats strong { font-size: 22px; }\n  .level-grid { gap: 8px; margin: 12px 0; }\n  .level-choice { min-height: 52px; }\n  .level-choice small { display: none; }\n}\n@media (max-height: 650px) {\n  .levels-modal > p, .levels-modal .modal-eyebrow { display: none; }\n  .level-choice { min-height: 46px; padding-top: 4px; padding-bottom: 4px; }\n  .level-choice > span:first-child { width: 36px; height: 36px; font-size: 14px; }\n}\n@media (max-width: 420px) {\n  .level-footer { flex-wrap: wrap; gap: 8px; }\n  .level-pagination { flex: 1 1 100%; }\n  .level-footer > .secondary { flex: 1 1 100%; min-height: 40px; }\n}\n@media (max-width: 360px) {\n  .modal { padding: 20px 16px 16px; }\n  .modal h2 { font-size: 22px; }\n  .level-choice { min-height: 40px; }\n  .level-grid { gap: 8px; margin: 10px 0; }\n}\n/* Landscape phones: dialogs shrink so every button stays on screen. */\n@media (max-height: 460px) {\n  .modal { padding: 16px 24px 14px; border-image-width: 36px; }\n  .modal-eyebrow, .modal .attempt-summary { display: none; }\n  .modal h2 { font-size: 22px; }\n  .modal p { margin: 6px 0; font-size: 13px; }\n  .stars { margin: 2px 0; }\n  .stars svg { width: 30px; height: 30px; }\n  .stars svg:nth-child(2) { width: 38px; height: 38px; }\n  .result-stats { margin: 6px 0 4px; gap: 8px; }\n  .result-stats > div { padding: 4px 4px 3px; }\n  .result-stats strong { font-size: 20px; }\n  .result-stats span { font-size: 11px; }\n  .modal-actions { gap: 6px; margin-top: 2px; }\n  .modal .primary, .modal .secondary { min-height: 42px; font-size: 15px; }\n  .modal .text-button { min-height: 26px; padding: 2px 8px; font-size: 13px; }\n  .level-grid { gap: 6px; margin: 8px 0; }\n  .level-choice { min-height: 42px; padding: 3px 10px 3px 8px; }\n  .level-choice > span:first-child { width: 32px; height: 32px; font-size: 13px; }\n  .level-choice b { font-size: 12px; }\n  .level-footer .icon-button { min-width: 44px; height: 42px; }\n  .save-list { max-height: 120px; }\n}\n@media (min-width: 701px) and (max-height: 650px) {\n  .modal { width: min(620px, 100%); }\n  .modal-actions { grid-template-columns: 1fr 1fr; gap: 10px; }\n  .modal-actions > .primary { grid-column: 1 / -1; }\n  .pause-modal .modal-actions { grid-template-columns: 1fr 1fr 1fr; }\n  .pause-modal .modal-actions > .primary { grid-column: auto; }\n  .level-grid { grid-template-columns: 1fr 1fr; }\n}\n\n/* ===== Intro dialog (design pack, modal reference). It is drawn at a fixed design size and scaled to fit\n   the screen, so nothing ever scrolls: wide 1280 x 835, tall (portrait) 520 x 940, short 1000 x 430. ===== */\n.modal-backdrop.gl-backdrop { padding: 0; }\n.gl-intro { --fit: 1; position: absolute; left: 50%; top: 50%; width: 1280px; height: 835px; max-height: none; padding: 0; overflow: hidden; text-align: left; color: var(--off); transform: translate(-50%, -50%) scale(var(--fit)); transform-origin: center;\n  animation: gl-in .3s ease-out;\n  border: 0 solid transparent; border-image: var(--skin-modal-frame) 64 fill / 64px stretch; border-image-outset: 10px; }\n@keyframes gl-in { from { opacity: 0; transform: translate(-50%, -48%) scale(calc(var(--fit) * .97)); } }\n.gl-intro.gl-tall { width: 520px; height: 940px; }\n.gl-intro.gl-short { width: 1000px; height: 430px; }\n.gl-hero { position: absolute; left: 28px; right: 28px; top: 28px; height: 232px; overflow: hidden; border-radius: 34px 34px 40px 40px; background: var(--hero) center -120px / 100% auto no-repeat; box-shadow: inset 0 0 0 2px #ffffff30; }\n.gl-hero > img { position: absolute; max-width: none; pointer-events: none; user-select: none; filter: drop-shadow(0 6px 6px #0a104066); }\n/* The lips of the two cliffs are at x 392 and 832 of the banner (y 169); the deck sits on them. */\n.gl-hero-truck { left: 224px; bottom: 60px; width: 130px; }\n.gl-hero-flag { right: 126px; bottom: 60px; height: 104px; }\n.gl-hero-mascot { right: 226px; bottom: 56px; height: 130px; }\n.gl-hero-bridge { position: absolute; left: 382px; bottom: 52px; width: 460px; height: 176px; }\n.gl-hello { position: absolute; right: 322px; top: 34px; padding: 8px 20px; border-radius: 20px; background: #fff; color: #253064; font-size: 22px; font-weight: 800; box-shadow: 0 4px 8px #0a104044; }\n.gl-body { position: absolute; left: 28px; right: 28px; top: 270px; bottom: 150px; display: grid; grid-template-columns: 1fr 1.1fr; gap: 36px; padding: 18px 28px 0; }\n.gl-main { padding-right: 24px; border-right: 2px solid #7664b0; min-width: 0; }\n.gl-side { min-width: 0; }\n.gl-badge { display: inline-flex; align-items: center; gap: 10px; padding: 10px 24px 10px 20px; font-size: 17px; font-weight: 800; color: #2b2247; border: 0 solid transparent; border-image: var(--skin-pill-gold) 28 fill / 28px stretch; border-image-outset: 7px 5px 5px 5px; letter-spacing: .3px; }\n.gl-badge .pk-icon { width: 28px; height: 28px; filter: brightness(0) opacity(.8); }\n.gl-intro .gl-body h2 { margin: 4px 0 12px; font-size: 66px; white-space: nowrap; line-height: 1; font-style: italic; font-weight: 900; letter-spacing: -.5px; color: #fff; text-shadow: 0 3px 0 #1e1b7a; }\n.gl-intro .gl-body h2 em { color: #ffd335; }\n.gl-intro .gl-lead { margin: 8px 0 14px; font-size: 20px; line-height: 1.5; font-weight: 600; color: var(--off); }\n.gl-facts { list-style: none; display: flex; gap: 10px; margin: 18px 0; padding: 0; }\n.gl-facts li { display: flex; align-items: center; gap: 6px; padding: 12px 18px; font-size: 17px; font-weight: 800; white-space: nowrap; border: 0 solid transparent; border-image: var(--skin-pill-dark) 28 fill / 28px stretch; border-image-outset: 7px 5px 5px 5px; }\n.gl-facts .pk-icon { width: 26px; height: 26px; }\n.gl-facts b { font-weight: 800; }\n.gl-tips { display: grid; gap: 0; border: 0 solid transparent; border-image: var(--skin-panel-tip) 32 fill / 28px stretch; border-image-outset: 7px 5px 5px 5px; }\n.gl-intro .gl-math { display: flex; align-items: center; gap: 14px; margin: 0; padding: 16px 22px; font-size: 17px; line-height: 1.4; font-weight: 600; color: var(--off); }\n.gl-math .pk-icon { width: 36px; height: 36px; }\n.gl-how { display: flex; align-items: center; gap: 10px; margin: 0 0 14px; font-size: 22px; font-weight: 800; letter-spacing: .4px; text-transform: uppercase; color: #fff; }\n.gl-how img { width: 28px; height: 28px; }\n.gl-steps { list-style: none; margin: 0; padding: 0; display: grid; gap: 14px; }\n.gl-step { position: relative; display: flex; align-items: center; gap: 16px; min-height: 100px; padding: 14px 20px 14px 16px; border: 0 solid transparent; border-image: var(--skin-panel-card) 36 fill / 32px stretch; border-image-outset: 7px 5px 5px 5px; }\n.gl-step-icon { display: grid; place-items: center; width: 70px; height: 70px; flex-shrink: 0; border: 0 solid transparent; border-image: var(--skin-icon-tile-blue) 25 fill / 25px stretch; border-image-outset: 7px 5px 5px 5px; }\n.gl-step-1 .gl-step-icon { border-image-source: var(--skin-icon-tile-purple); }\n.gl-step-2 .gl-step-icon { border-image-source: var(--skin-icon-tile-green); }\n.gl-step-icon .pk-icon { width: 42px; height: 42px; }\n.gl-step-copy b { display: block; font-size: 22px; font-weight: 800; }\n.gl-step-copy small { display: block; margin-top: 4px; font-size: 16px; line-height: 1.25; font-weight: 600; color: var(--off); }\n.gl-step em { margin-left: auto; display: grid; place-items: center; flex-shrink: 0; width: 44px; height: 44px; font-style: normal; font-size: 23px; font-weight: 900; color: #22233f; background: var(--skin-level-dot-active) center / contain no-repeat; }\n.gl-tip { display: flex; gap: 14px; padding: 16px 20px; border: 0 solid transparent; border-image: var(--skin-panel-tip) 32 fill / 28px stretch; border-image-outset: 7px 5px 5px 5px; }\n.gl-tip .pk-icon { width: 36px; height: 36px; margin-top: 2px; }\n.gl-tip b { font-size: 13px; font-weight: 800; letter-spacing: 1px; text-transform: uppercase; color: var(--gold); }\n.gl-intro .gl-tip p { margin: 4px 0 0; font-size: 17px; line-height: 1.45; color: var(--off); }\n.gl-tiles { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-bottom: 14px; }\n.gl-tiles > div { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: 14px; align-items: center; min-height: 96px; padding: 12px 16px; border: 0 solid transparent; border-image: var(--skin-panel-card) 36 fill / 30px stretch; border-image-outset: 7px 5px 5px 5px; }\n.gl-tile-icon { grid-row: 1 / 3; display: grid; place-items: center; width: 60px; height: 60px; border: 0 solid transparent; border-image: var(--skin-icon-tile-green) 25 fill / 25px stretch; border-image-outset: 7px 5px 5px 5px; }\n.gl-tile-star { border-image-source: var(--skin-icon-tile-blue); }\n.gl-tile-icon .pk-icon { width: 34px; height: 34px; }\n.gl-tiles small { font-size: 14px; font-weight: 700; color: var(--lav); }\n.gl-tiles b { font-size: 30px; line-height: 1.1; font-weight: 800; font-variant-numeric: tabular-nums; }\n.gl-tools { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }\n.gl-tools li { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: 10px; align-items: center; padding: 14px 18px; font-size: 19px; font-weight: 800; border: 0 solid transparent; border-image: var(--skin-panel-tip) 32 fill / 24px stretch; border-image-outset: 7px 5px 5px 5px; }\n.gl-tools small { grid-column: 2; font-size: 14px; font-weight: 600; color: var(--soft); }\n.gl-footer { position: absolute; left: 0; right: 0; bottom: 0; height: 150px; display: flex; align-items: center; justify-content: center; }\n.gl-corner { position: absolute; bottom: -10px; width: 190px; height: auto; pointer-events: none; filter: drop-shadow(0 4px 4px #0a104066); }\n.gl-corner-l { left: 6px; }\n.gl-corner-r { right: 6px; scale: -1 1; }\n.gl-rock { position: absolute; bottom: -18px; width: 170px; height: auto; pointer-events: none; }\n.gl-rock-l { left: 70px; }\n.gl-rock-r { right: 70px; scale: -1 1; }\n.gl-cta { position: relative; z-index: 1; display: inline-flex; align-items: center; justify-content: center; gap: 14px; width: 540px; min-height: 92px; padding: 0 34px; font-size: 34px; font-weight: 800; color: #fff; animation: bm-cta 2.4s ease-in-out infinite; border-image-width: 36px; }\n.gl-cta .pk-icon { width: 38px; height: 38px; }\n\n/* Portrait: one column, hero shorter, no tip panel */\n.gl-tall .gl-hero { height: 170px; left: 24px; right: 24px; top: 24px; background-position: center 0; }\n.gl-tall .gl-hero-truck { left: 78px; bottom: 48px; width: 62px; }\n.gl-tall .gl-hero-flag { right: 54px; bottom: 48px; height: 56px; }\n.gl-tall .gl-hero-mascot { right: 82px; bottom: 44px; height: 74px; }\n.gl-tall .gl-hero-bridge { left: 147px; width: 180px; height: 70px; bottom: 48px; }\n.gl-tall .gl-hello { right: 120px; top: 22px; font-size: 14px; padding: 4px 12px; }\n.gl-tall .gl-body { left: 24px; right: 24px; top: 210px; bottom: 140px; grid-template-columns: 1fr; gap: 0; padding: 10px 10px 0; }\n.gl-tall .gl-main { padding: 0; border: 0; }\n.gl-tall .gl-intro .gl-body h2, .gl-tall.gl-intro .gl-body h2 { font-size: 56px; margin: 12px 0 4px; }\n.gl-tall.gl-intro .gl-lead { font-size: 19px; margin: 6px 0 8px; }\n.gl-tall .gl-facts { margin: 10px 0 14px; gap: 8px; }\n.gl-tall .gl-facts li { padding: 9px 14px; font-size: 15px; }\n.gl-tall .gl-tips { display: none; }\n.gl-tall .gl-how { margin: 6px 0 10px; font-size: 19px; }\n.gl-tall .gl-steps { gap: 10px; }\n.gl-tall .gl-step { min-height: 84px; padding: 10px 14px 10px 12px; gap: 12px; }\n.gl-tall .gl-step-icon { width: 58px; height: 58px; }\n.gl-tall .gl-step-icon .pk-icon { width: 34px; height: 34px; }\n.gl-tall .gl-step-copy b { font-size: 19px; }\n.gl-tall .gl-step-copy small { font-size: 14px; }\n.gl-tall .gl-step em { width: 36px; height: 36px; font-size: 19px; }\n.gl-tall .gl-footer { height: 130px; }\n.gl-tall .gl-cta { width: 440px; min-height: 80px; font-size: 28px; }\n.gl-tall .gl-corner { width: 120px; }\n.gl-tall .gl-rock { display: none; }\n.gl-tall .gl-tiles, .gl-tall .gl-tools { gap: 10px; }\n.gl-tall .gl-tiles > div { min-height: 80px; padding: 8px 12px; }\n.gl-tall .gl-tile-icon { width: 48px; height: 48px; }\n.gl-tall .gl-tiles b { font-size: 24px; }\n.gl-tall .gl-tools li { padding: 10px 12px; font-size: 16px; }\n.gl-tall .gl-tip { padding: 12px 14px; }\n.gl-tall .gl-intro .gl-tip p, .gl-tall.gl-intro .gl-tip p { font-size: 15px; }\n/* Short landscape: no hero */\n.gl-short .gl-hero, .gl-short .gl-tips { display: none; }\n.gl-short .gl-body { top: 30px; bottom: 112px; left: 36px; right: 36px; gap: 28px; padding: 0 10px; }\n.gl-short.gl-intro .gl-body h2 { font-size: 50px; margin: 12px 0 4px; }\n.gl-short.gl-intro .gl-lead { font-size: 19px; margin: 6px 0 4px; }\n.gl-short .gl-facts { margin: 12px 0 0; }\n.gl-short .gl-facts li { padding: 9px 16px; font-size: 16px; }\n.gl-short .gl-how { margin: 0 0 8px; font-size: 18px; }\n.gl-short .gl-steps { gap: 8px; }\n.gl-short .gl-step { min-height: 76px; padding: 8px 14px 8px 10px; }\n.gl-short .gl-step-icon { width: 54px; height: 54px; }\n.gl-short .gl-step-icon .pk-icon { width: 32px; height: 32px; }\n.gl-short .gl-step-copy b { font-size: 18px; }\n.gl-short .gl-step-copy small { font-size: 13px; margin-top: 2px; }\n.gl-short .gl-step em { width: 34px; height: 34px; font-size: 18px; }\n.gl-short .gl-footer { height: 104px; }\n.gl-short .gl-cta { width: 460px; min-height: 70px; font-size: 27px; }\n.gl-short .gl-corner, .gl-short .gl-rock { display: none; }\n.gl-short .gl-tiles > div { min-height: 76px; }\n.gl-short .gl-tools li { padding: 8px 14px; font-size: 16px; }\n.gl-short .gl-tip { padding: 10px 14px; }\n.gl-short.gl-intro .gl-tip p { font-size: 14px; }\n\n/* ===== First-run guided tour: spotlight over the real HUD, mascot card beside it ===== */\n.tour { position: absolute; inset: 0; z-index: 30; overflow: hidden; pointer-events: none; }\n.tour-block { position: absolute; pointer-events: auto; }\n.tour-dim { inset: 0; background: #0a1040a0; }\n/* The hole is only a picture: a huge shadow darkens everything around it. Clicks are stopped by .tour-block. */\n.tour-hole { position: absolute; border-radius: 20px; border: 3px solid var(--gold); box-shadow: 0 0 0 100vmax #0a1040a0, 0 0 22px 4px #ffc736cc, inset 0 0 14px #ffc73699; animation: tour-hole-in .28s ease-out, tour-glow 1.5s ease-in-out .28s infinite; pointer-events: none; }\n.tour-card { position: absolute; pointer-events: auto; padding: 16px 20px 12px; color: var(--off); border: 0 solid transparent; border-image: var(--skin-panel-hud) 36 fill / 36px stretch; border-image-outset: 7px 5px 5px 5px; filter: drop-shadow(0 12px 18px #0a104077); animation: tour-card-in .3s ease-out; }\n.tour-card::after { content: \"\"; position: absolute; left: var(--arrow); width: 20px; height: 20px; margin-left: -10px; border: solid #a5baff; border-width: 0 2px 2px 0; display: none; }\n.tour-card.is-above::after { display: block; bottom: -13px; transform: rotate(45deg); background: #29265f; }\n.tour-card.is-below::after { display: block; top: -13px; transform: rotate(225deg); background: #656bb7; }\n.tour-head { display: flex; align-items: center; gap: 12px; }\n.tour-avatar { flex-shrink: 0; height: 74px; width: auto; margin: -22px 0 -10px -8px; animation: bm-bob 2.6s ease-in-out infinite; }\n.tour-title { min-width: 0; }\n.tour-title h3 { margin: 0; font-size: 20px; line-height: 1.15; font-weight: 800; }\n.tour-count { display: block; margin-bottom: 1px; font-size: 11px; font-weight: 800; letter-spacing: 1.3px; color: var(--gold); }\n.tour-count.is-new { display: inline-block; padding: 1px 10px; border-radius: 999px; color: #fff; background: var(--orange); letter-spacing: 1.6px; }\n.tour-text { margin: 10px 0 0; font-size: 15.5px; line-height: 1.4; font-weight: 600; color: var(--off); }\n.tour-foot { display: flex; align-items: center; justify-content: flex-end; gap: 10px; margin-top: 12px; }\n.tour-skip { margin-right: auto; padding: 6px 4px; font-size: 13px; white-space: nowrap; font-weight: 700; color: var(--soft); text-decoration: underline; text-underline-offset: 3px; }\n.tour-skip:hover { color: #fff; }\n.tour-next { display: inline-flex; align-items: center; gap: 8px; min-height: 46px; padding: 0 22px; font-size: 17px; font-weight: 800; color: #fff; --b-default: var(--skin-button-primary-default); --b-hover: var(--skin-button-primary-hover); --b-pressed: var(--skin-button-primary-pressed); border: 0 solid transparent; border-image: var(--b-default) 30 fill / 24px stretch; border-image-outset: 7px 8px 14px 8px; }\n.tour-next:hover { border-image-source: var(--b-hover); }\n.tour-next:active { border-image-source: var(--b-pressed); transform: translateY(2px); }\n.tour-next .pk-icon { width: 20px; height: 20px; }\n.tour-do { display: flex; align-items: center; gap: 8px; margin: 12px 0 0; padding: 10px 16px; font-size: 15px; line-height: 1.25; font-weight: 800; color: #2b2247; border: 0 solid transparent; border-image: var(--skin-pill-gold) 28 fill / 22px stretch; border-image-outset: 7px 5px 5px 5px; }\n.tour-do .pk-icon { flex-shrink: 0; width: 20px; height: 20px; filter: brightness(0) opacity(.8); animation: bm-bob 1s ease-in-out infinite; }\n.tour-dots { display: flex; justify-content: center; gap: 6px; margin-top: 10px; }\n.tour-dots i { width: 9px; height: 9px; border-radius: 50%; background: #354686; border: 1.5px solid #a6bfff; }\n.tour-dots .past { background: #08bb36; border-color: #bfffbb; }\n.tour-dots .now { width: 22px; border-radius: 6px; background: var(--gold); border-color: #fff6b2; }\n@keyframes tour-hole-in { from { opacity: 0; transform: scale(1.08); } }\n@keyframes tour-glow { 50% { box-shadow: 0 0 0 100vmax #0a1040a0, 0 0 30px 8px #ffc736, inset 0 0 18px #ffc736cc; } }\n@keyframes tour-card-in { from { opacity: 0; transform: translateY(8px) scale(.97); } }\n\n/* Pictures that show what to do: example lines, glowing triangles and a pointing hand */\n.tour-art { position: absolute; left: 0; top: 0; pointer-events: none; overflow: visible; }\n.tour-ghost line { stroke-linecap: round; fill: none; stroke-dasharray: 1; stroke-dashoffset: 1; animation: tour-draw 2.6s ease-in-out infinite; }\n.tour-ghost-shadow { stroke: #0a1040; stroke-width: 13; opacity: .55; }\n.tour-ghost.is-road .tour-ghost-line { stroke: #ffc736; stroke-width: 8; }\n.tour-ghost.is-support .tour-ghost-line { stroke: #bfe3ff; stroke-width: 6; }\n.tour-shape { fill: #ffc73655; stroke: #ffc736; stroke-width: 4; stroke-linejoin: round; animation: tour-shape 1.6s ease-in-out infinite; }\n.tour-hand { position: absolute; z-index: 2; width: 46px; height: 58px; margin: -2px 0 0 -22px; pointer-events: none; filter: drop-shadow(0 4px 3px #0a104088); transform-origin: 22px 2px; }\n.tour-hand.is-tap { animation: tour-tap 1.3s ease-in-out infinite; }\n.tour-hand.is-drag { animation: tour-drag 2.6s ease-in-out infinite; }\n@keyframes tour-draw { 0%, 12% { stroke-dashoffset: 1; opacity: 1; } 58% { stroke-dashoffset: 0; opacity: 1; } 88% { stroke-dashoffset: 0; opacity: 1; } 100% { stroke-dashoffset: 0; opacity: 0; } }\n@keyframes tour-shape { 50% { fill: #ffc73699; } }\n@keyframes tour-tap { 0%, 100% { transform: translate(8px, 14px) scale(1); } 40% { transform: translate(0, 0) scale(1); } 55% { transform: translate(0, 0) scale(.88); } 70% { transform: translate(0, 0) scale(1); } }\n@keyframes tour-drag { 0%, 8% { transform: translate(0, 10px) scale(1); opacity: 0; } 14% { transform: translate(0, 0) scale(1); opacity: 1; } 20% { transform: translate(0, 0) scale(.88); } 28% { transform: translate(0, 0) scale(1); } 58%, 82% { transform: translate(var(--dx), var(--dy)) scale(1); opacity: 1; } 64% { transform: translate(var(--dx), var(--dy)) scale(.88); } 100% { transform: translate(var(--dx), var(--dy)) scale(1); opacity: 0; } }\n@media (max-height: 640px), (max-width: 340px) {\n  .tour-card { padding: 10px 14px 8px; border-image-width: 26px; }\n  .tour-avatar { height: 52px; margin: -14px 0 -6px -6px; }\n  .tour-title h3 { font-size: 16px; }\n  .tour-text { margin-top: 4px; font-size: 13.5px; line-height: 1.3; }\n  .tour-do { margin-top: 8px; padding: 7px 12px; font-size: 13px; }\n  .tour-foot { margin-top: 6px; }\n  .tour-next { min-height: 38px; font-size: 14px; }\n  .tour-dots { display: none; }\n}\n@media (max-height: 460px) {\n  .tour-avatar { display: none; }\n  .tour-card { padding: 6px 12px 4px; }\n  .tour-text { margin-top: 2px; font-size: 12.5px; line-height: 1.25; }\n  .tour-do { margin-top: 4px; padding: 4px 10px; font-size: 12px; }\n  .tour-foot { margin-top: 1px; }\n  .tour-skip { padding: 2px 4px; }\n}\n@media (max-height: 560px) {\n  .tour-card { padding: 10px 14px 8px; border-image-width: 26px; }\n  .tour-avatar { height: 52px; margin-top: -14px; }\n  .tour-title h3 { font-size: 16px; }\n  .tour-text { margin-top: 4px; font-size: 13px; line-height: 1.3; }\n  .tour-foot { margin-top: 6px; }\n  .tour-next { min-height: 38px; font-size: 14px; }\n  .tour-dots { display: none; }\n}\n@media (prefers-reduced-motion: reduce) { .tour-hole, .tour-card, .tour-avatar, .tour-shape, .tour-do .pk-icon { animation: none; } .tour-ghost line { animation: none; stroke-dashoffset: 0; } .tour-hand { animation: none !important; } }\n\n/* ===== Layered 2D scene (design pack art) ===== */\n.sc-root { position: absolute; inset: 0; overflow: hidden; background: #1456e3; }\n.sc-stage { position: absolute; left: 0; top: 0; width: 1600px; height: 900px; transform-origin: 0 0; will-change: transform; }\n.sc-layer, .sc-bank { position: absolute; left: 0; top: 0; width: 0; height: 0; }\n.sc-sprite, .sc-slab, .sc-foam, .sc-beam, .sc-plate-img, .sc-plant, .sc-bloom, .sc-truck { position: absolute; max-width: none; user-select: none; pointer-events: none; -webkit-user-drag: none; }\n.sc-sprite { scale: var(--flip, 1) 1; }\n.sc-sky, .sc-plate, .sc-water, .sc-road { position: absolute; }\n.sc-plate { overflow: hidden; -webkit-mask-image: linear-gradient(transparent, #000 110px); mask-image: linear-gradient(transparent, #000 110px); }\n.sc-plate-img { left: 0; top: 0; }\n.sc-water { background: var(--water) center top / 820px 100% repeat-x; -webkit-mask-image: linear-gradient(transparent, #000 140px); mask-image: linear-gradient(transparent, #000 140px); overflow: hidden; }\n.sc-shimmer { position: absolute; inset: 0; background: var(--water) center top / 1010px 100% repeat-x; mix-blend-mode: screen; opacity: .24; }\n.sc-shimmer-a { animation: sc-shimmer 13s ease-in-out infinite alternate; }\n.sc-shimmer-b { animation: sc-shimmer 17s ease-in-out -6s infinite alternate-reverse; scale: -1 1; opacity: .18; }\n.sc-slab { -webkit-mask-image: linear-gradient(#000 78%, transparent); mask-image: linear-gradient(#000 78%, transparent); }\n.sc-ridge { -webkit-mask-image: linear-gradient(#000 14%, transparent 27%); mask-image: linear-gradient(#000 14%, transparent 27%); }\n.sc-road { box-sizing: border-box; border-top: 3px solid #bfc6e4; border-bottom: 3px solid #bfc6e4; border-radius: 3px;\n  background: repeating-linear-gradient(90deg, #ffe455 0 44px, transparent 44px 84px) 0 50% / 100% 5px no-repeat, linear-gradient(180deg, #4a517a, #2d375b); }\n.sc-edge { position: absolute; left: 0; top: 0; width: 0; height: 0; }\n.sc-beam { left: 0; top: 0; filter: drop-shadow(0 3px 2px #0b1a4a66); }\n.sc-edge-support .sc-beam { filter: drop-shadow(0 0 1.5px #1e1b7a) drop-shadow(0 3px 3px #0b1a4a88); }\n.sc-beam.is-new { animation: sc-pop .28s cubic-bezier(.3, 1.6, .5, 1); }\n.sc-beam.is-selected { filter: drop-shadow(0 0 7px #ffc736) brightness(1.18); }\n.sc-truck { left: 0; top: 0; transform-origin: 50% 100%; filter: drop-shadow(0 7px 5px #0b1a4a55); }\n.sc-fx { position: absolute; inset: 0; pointer-events: none; }\n.sc-sway { transform-origin: 50% 100%; animation: sc-sway 6s ease-in-out infinite alternate; }\n.sc-flag { transform-origin: 50% 100%; animation: sc-sway 3.2s ease-in-out infinite alternate; }\n.sc-cloud { animation: sc-cloud 60s linear infinite alternate; }\n.sc-foam { opacity: .55; animation: sc-foam 3.2s ease-in-out infinite alternate; }\n.sc-front { position: absolute; inset: 0; pointer-events: none; }\n.sc-plant { bottom: -7%; width: clamp(120px, 17vw, 300px); height: auto; }\n.sc-plant-l { left: -5%; }\n.sc-plant-r { right: -5%; scale: -1 1; }\n.sc-bloom { bottom: -2%; width: clamp(44px, 5vw, 86px); height: auto; }\n.sc-bloom-l { left: 17%; }\n.sc-bloom-r { right: 17%; }\n.sc-root.is-still * { animation-play-state: paused !important; }\n@keyframes sc-sway { from { rotate: -1deg; } to { rotate: 1.2deg; } }\n@keyframes sc-cloud { to { translate: 220px 0; } }\n@keyframes sc-foam { from { scale: .94 1; opacity: .4; } to { scale: 1.06 1; opacity: .7; } }\n@keyframes sc-shimmer { from { background-position: 0% top; } to { background-position: 100% top; } }\n@keyframes sc-pop { from { transform: scale(.05); } to { transform: scale(1); } }\n.node-cue { animation: bm-breathe 1.2s ease-in-out infinite; }\n";
+var bridge_master_default = "/* Everything is scoped to .bridge-app so the game can live inside a host page (GameLab contract §10).\n   Look: the Junior \"Bridge Constructor\" design pack. Panels and buttons are the pack's SVG skins\n   (set as --skin-* custom properties by the game), cut into nine slices so corners stay round at any\n   size; the world behind them is layered 2D art (see the scene section). */\n.bridge-app {\n  --navy: #080f3a; --indigo: #1e1b7a; --royal: #3346ff; --violet: #7a3bff; --cyan: #2ee8ff;\n  --gold: #ffc736; --green: #22c55e; --off: #f8faff; --soft: #c7d2fe; --lav: #ebd9ff; --orange: #ff512b;\n  --ink: #181855; --night: #2a3a8f;\n  position: relative;\n  width: 100%;\n  height: 100%;\n  min-height: 0;\n  overflow: hidden;\n  /* Layout follows the box the host gives the game, not the browser window (GameLab contract §10). */\n  container: bm / size;\n  font-family: Nunito, \"Segoe UI Rounded\", \"Trebuchet MS\", \"Segoe UI\", system-ui, sans-serif;\n  color: var(--off);\n  background: #1456e3;\n  font-synthesis: none;\n}\n.bridge-app, .bridge-app *, .bridge-app *::before, .bridge-app *::after { box-sizing: border-box; }\n:where(.bridge-app) button, :where(.bridge-app) a, :where(.bridge-app) [role=\"button\"] { -webkit-tap-highlight-color: transparent; }\n:where(.bridge-app) button { font: inherit; color: inherit; cursor: pointer; touch-action: manipulation; border: 0; background: none; transition: transform .14s, filter .14s; }\n:where(.bridge-app) button:disabled { cursor: default; }\n:where(.bridge-app) button:focus-visible, :where(.bridge-app) a:focus-visible, :where(.bridge-app) [role=\"button\"]:focus-visible { outline: 3px solid #fff; outline-offset: 3px; }\n:where(.bridge-app) a { color: inherit; text-decoration: none; }\n.pk-icon { display: block; flex-shrink: 0; pointer-events: none; user-select: none; }\n.mascot { display: block; max-width: none; pointer-events: none; user-select: none; -webkit-user-drag: none; filter: drop-shadow(0 6px 6px #0a104066); animation: mascot-in .18s ease-out; }\n\n.game-shell { position: absolute; inset: 0; }\n.scene-wrap { position: absolute; inset: 0; overflow: hidden; isolation: isolate; background: #046af2; }\n.world-canvas, .bridge-scene, .scene-vignette { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }\n.scene-vignette { pointer-events: none; background: radial-gradient(130% 100% at 50% 46%, transparent 62%, #0d165030 100%); }\n.bridge-scene { touch-action: manipulation; }\n\n/* ----- Nodes and edges (SVG hit layer over the scene) ----- */\n.node-marker { cursor: pointer; outline: none; touch-action: manipulation; }\n.node-marker[aria-disabled=\"true\"] { cursor: default; }\n/* The skin always scales around its own centre; setting the origin only on :hover made the node slide when the pointer left. */\n.node-skin { transform-box: fill-box; transform-origin: center; transition: transform .16s ease-out, filter .16s; }\n.node-marker:not([aria-disabled=\"true\"]):hover .node-skin { transform: scale(1.12); }\n.node-marker:focus-visible .node-skin { filter: drop-shadow(0 0 3px #fff) drop-shadow(0 0 9px #fff); }\n.node-label { font-size: 15px; font-weight: 900; fill: #fff; }\n.road-guide { stroke: #f8faff; stroke-width: 2.5; stroke-dasharray: 10 10; stroke-linecap: round; opacity: .9; pointer-events: none; }\n.node-ring { transform-box: fill-box; transform-origin: center; animation: bm-ring 1.1s ease-out infinite; }\n.edge-hit { cursor: pointer; }\n.edge-hit:hover, .edge-hit:focus-visible { fill: #ffc73633; stroke: #ffc736; stroke-width: 2; outline: none; }\n\n/* ----- HUD containers: they never block the scene, only their children do ----- */\n.hud-top, .hud-bottom { position: absolute; left: 0; right: 0; z-index: 6; pointer-events: none; }\n.hud-top > *, .hud-bottom > * { pointer-events: auto; }\n\n/* Keyboard focus on a skinned button is a white glow that follows its rounded shape, not a square outline. */\n.primary:focus-visible, .test-button:focus-visible, .gl-cta:focus-visible, .secondary:focus-visible, .icon-button:focus-visible { outline: none; filter: drop-shadow(0 0 3px #fff) drop-shadow(0 0 10px #fff); }\n.level-choice:focus-visible { outline: none; filter: drop-shadow(0 0 3px #fff) drop-shadow(0 0 8px #fff); }\n.hud-round:focus-visible, .dock-round:focus-visible, .tool-btn:focus-visible, .robot-close:focus-visible, .robot-reopen:focus-visible { outline: 3px solid #fff; outline-offset: 3px; }\n\n/* ----- Skins: buttons (default / hover / pressed / disabled) ----- */\n.primary, .test-button, .gl-cta { --b-default: var(--skin-button-primary-default); --b-hover: var(--skin-button-primary-hover); --b-pressed: var(--skin-button-primary-pressed); --b-disabled: var(--skin-button-primary-disabled); }\n.secondary { --b-default: var(--skin-button-secondary-default); --b-hover: var(--skin-button-secondary-hover); --b-pressed: var(--skin-button-secondary-pressed); --b-disabled: var(--skin-button-secondary-disabled); }\n.icon-button { --b-default: var(--skin-button-dark-default); --b-hover: var(--skin-button-dark-hover); --b-pressed: var(--skin-button-dark-pressed); --b-disabled: var(--skin-button-dark-disabled); }\n.primary, .test-button, .gl-cta, .secondary, .icon-button {\n  border: 0 solid transparent;\n  border-image: var(--b-default) 30 fill / 30px stretch;\n  border-image-outset: 7px 8px 14px 8px;\n  background: none;\n}\n.primary:not(:disabled):hover, .test-button:not(:disabled):hover, .gl-cta:not(:disabled):hover, .secondary:not(:disabled):hover, .icon-button:not(:disabled):hover { border-image-source: var(--b-hover); }\n.primary:not(:disabled):active, .test-button:not(:disabled):active, .gl-cta:not(:disabled):active, .secondary:not(:disabled):active, .icon-button:not(:disabled):active { border-image-source: var(--b-pressed); transform: translateY(2px); }\n.primary:disabled, .test-button:disabled, .gl-cta:disabled, .secondary:disabled, .icon-button:disabled { border-image-source: var(--b-disabled); }\n\n.primary, .secondary { display: inline-flex; justify-content: center; align-items: center; gap: 10px; min-height: 58px; padding: 0 30px; font-size: 20px; font-weight: 800; color: var(--off); }\n.secondary { color: #fff; }\n.primary svg, .primary .pk-icon { width: 24px; height: 24px; }\n\n/* ----- Top row: back, which level, sound, pause (and the material bar from level 2) ----- */\n.hud-top { top: 0; display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: start; gap: 12px; padding: calc(14px + env(safe-area-inset-top)) 18px 8px; }\n.hud-left { display: flex; align-items: center; gap: 12px; min-width: 0; justify-self: start; }\n.hud-center { display: flex; justify-content: center; min-width: 0; }\n.hud-right { display: flex; align-items: center; gap: 10px; justify-self: end; }\n.hud-buttons { display: flex; align-items: center; gap: 12px; }\n/* Round buttons: dark navy discs with a light rim, like the design references. */\n.hud-btn { display: inline-flex; align-items: center; justify-content: center; min-height: 64px; min-width: 64px; padding: 0; color: var(--off); filter: drop-shadow(0 8px 10px #0a104055); }\n.hud-btn:not(:disabled):hover { filter: drop-shadow(0 8px 10px #0a104055) brightness(1.12); }\n.hud-round { width: 64px; border-radius: 50%; background: linear-gradient(180deg, #3b3f97, #1c1a5c); border: 3px solid #a5baff; box-shadow: inset 0 3px 0 #ffffff44; }\n.hud-round:not(:disabled):active { transform: translateY(2px); }\n.hud-round:disabled { opacity: .5; }\n.hud-round .pk-icon { width: 32px; height: 32px; }\n.kid-pill { margin: 0; display: inline-flex; align-items: center; min-height: 58px; padding: 0 30px; border-radius: 999px; font-size: 30px; line-height: 1; font-weight: 900; white-space: nowrap; color: #fff; text-shadow: 0 2px 0 #1e1b7a; background: linear-gradient(180deg, #3b3f97, #1c1a5c); border: 3px solid #a5baff; box-shadow: inset 0 3px 0 #ffffff44, 0 8px 10px #0a104055; }\n\n/* The material bar has no numbers: it fills as planks are used, and the star shows the 3-star line. */\n.kid-material { position: relative; display: flex; align-items: center; width: min(360px, 100%); padding: 10px 20px 10px 76px; border-radius: 999px; background: linear-gradient(180deg, #3b3f97ee, #1c1a5cee); border: 3px solid #a5baff; box-shadow: inset 0 3px 0 #ffffff33, 0 8px 10px #0a104055; }\n.kid-logs { position: absolute; left: -8px; top: 50%; width: 78px; height: auto; transform: translateY(-52%); pointer-events: none; filter: drop-shadow(0 4px 3px #0a104088); }\n.kid-bar { position: relative; flex: 1; min-width: 190px; height: 22px; border-radius: 999px; background: #0b1140; border: 2px solid #7f93f0; }\n.kid-bar-fill { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 999px; background: linear-gradient(180deg, #8dff9f, #1fbf4a); transition: width .35s cubic-bezier(.3, 1.4, .5, 1); }\n.kid-material.is-low .kid-bar-fill { background: linear-gradient(180deg, #ffbe7a, #ff512b); }\n.kid-star { position: absolute; top: 50%; display: grid; place-items: center; width: 34px; height: 34px; transform: translate(-50%, -50%); filter: drop-shadow(0 2px 2px #0a104099); }\n.kid-star svg { width: 30px; height: 30px; fill: var(--gold); stroke: #fff6b2; stroke-width: 1.6; }\n.kid-material.is-over .kid-star svg { fill: #6f7bc4; stroke: #aab5f0; }\n\n/* ----- Bottom: the robot says one thing; the dock holds the few buttons ----- */\n.hud-bottom {\n  bottom: 0; display: flex; justify-content: center; align-items: center;\n  padding: 8px max(10px, env(safe-area-inset-right)) max(11cqh, env(safe-area-inset-bottom)) max(10px, env(safe-area-inset-left));\n}\n.play-tray {\n  display: flex; align-items: center; justify-content: center; gap: clamp(12px, 1.5cqw, 28px);\n  max-width: 100%; padding: 13px 21px 13px 12px; min-height: 116px;\n  background: linear-gradient(#313b91f7, #171953f7); border: 3px solid #75eeff; border-radius: 60px;\n  box-shadow: inset 0 3px 0 #ffffff3d, 0 5px 0 #10184a, 0 12px 24px #0921515c;\n}\n.robot-bubble { position: relative; display: flex; align-items: center; min-width: 0; max-width: 535px; gap: 14px; }\n.robot-bubble.is-covered { visibility: hidden; }\n.robot-bubble-mascot { position: relative; z-index: 2; flex: none; height: clamp(98px, 8.5cqw, 138px); width: auto; margin: -30px 0 -6px; }\n.robot-bubble-say { position: relative; flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: 6px; min-height: 78px; padding: 10px 22px; font-size: clamp(19px, 1.62cqw, 27px); font-weight: 900; line-height: 1.18; color: var(--ink);\n  background: #fff; border: 4px solid #1b2a78; border-radius: 38px; box-shadow: inset 0 -5px 0 #e3e8ff, 0 10px 16px #0a104055; }\n.robot-bubble-say::before { content: \"\"; position: absolute; left: -15px; top: calc(50% - 13px); width: 26px; height: 26px; background: #fff; border: solid #1b2a78; border-width: 0 0 4px 4px; border-radius: 0 0 0 6px; transform: rotate(45deg); }\n.robot-bubble-text { display: block; min-width: 0; }\n.robot-bubble.warning .robot-bubble-say { color: #7a1a0c; background: #fff3ef; border-color: #c43b1e; box-shadow: inset 0 -5px 0 #ffd8cf, 0 10px 16px #0a104055; }\n.robot-bubble.warning .robot-bubble-say::before { background: #fff3ef; border-color: #c43b1e; }\n\n.dock { flex: none; display: flex; align-items: center; justify-content: flex-end; gap: 14px; min-width: 0; }\n.dock-tools { display: flex; gap: 10px; }\n.tool-btn { position: relative; display: inline-flex; align-items: center; justify-content: center; gap: 10px; min-height: 64px; padding: 0 26px 0 16px; border-radius: 999px; font-size: 22px; font-weight: 900; color: #fff; border: 3px solid #ffffffaa; box-shadow: inset 0 3px 0 #ffffff55, 0 6px 8px #0a104066; }\n.tool-road { color: #4a2a05; background: linear-gradient(180deg, #ffd45a, #e9a014); }\n.tool-support { background: linear-gradient(180deg, #86a8ff, #3a52e6); }\n.tool-btn .pk-icon { width: 34px; height: 34px; }\n.tool-road .pk-icon { filter: brightness(0) opacity(.72); }\n.tool-btn:not(.active) { filter: saturate(.5) brightness(.78); }\n.tool-btn.active { outline: 4px solid #fff; outline-offset: 2px; }\n.tool-btn:disabled { opacity: .6; }\n.tool-check { position: absolute; top: -12px; right: -8px; width: 32px; height: 32px; filter: drop-shadow(0 2px 3px #0a104066); }\n.dock-edit { display: flex; gap: 8px; }\n.dock-round { display: grid; place-items: center; width: 56px; height: 56px; border-radius: 50%; background: linear-gradient(180deg, #3b3f97, #1c1a5c); border: 3px solid #a5baff; box-shadow: inset 0 2px 0 #ffffff55, 0 6px 8px #0a104055; }\n.dock-round:disabled { opacity: .42; }\n.dock-round:not(:disabled):active { transform: translateY(2px); }\n.dock-round .pk-icon { width: 28px; height: 28px; }\n.test-button { display: inline-flex; align-items: center; justify-content: center; gap: 12px; min-width: 250px; min-height: 76px; padding: 0 34px; font-size: 30px; font-weight: 900; color: var(--off); }\n.test-button .pk-icon { width: 32px; height: 32px; }\n.test-button.is-ready { animation: bm-cta 1.6s ease-in-out infinite; }\n\n.countdown { position: absolute; inset: 0; z-index: 7; display: flex; flex-direction: column; align-items: center; justify-content: center; pointer-events: none; }\n.countdown > span { font-size: 160px; line-height: 1; font-weight: 900; color: #fff; -webkit-text-stroke: 14px #1e1b7a; paint-order: stroke fill; text-shadow: 0 10px 0 #1e1b7a; animation: bm-count .95s cubic-bezier(.2, 1.6, .4, 1) both; }\n.countdown small { margin-top: 8px; font-size: 21px; font-weight: 900; letter-spacing: 3px; color: #fff; text-shadow: 0 2px 0 #1e1b7a, 0 0 14px #1e1b7a; }\n\n@keyframes bm-breathe { 50% { opacity: .45; } }\n@keyframes bm-ring { 0% { transform: scale(.8); opacity: 1; } 100% { transform: scale(1.8); opacity: 0; } }\n@keyframes bm-bob { 50% { transform: translateY(-3px); } }\n@keyframes bm-pulse { 50% { transform: scale(1.12); } }\n@keyframes bm-cta { 0%, 100% { filter: drop-shadow(0 0 0 #22c55e00); } 50% { filter: drop-shadow(0 0 14px #22c55eaa); } }\n@keyframes bm-count { 0% { transform: scale(2.4); opacity: 0; } 28% { transform: scale(1); opacity: 1; } 82% { transform: scale(1); opacity: 1; } 100% { transform: scale(.7); opacity: 0; } }\n@keyframes mascot-in { from { opacity: 0; transform: translateY(6px); } }\n\n@container bm (min-width: 1241px) and (max-width: 1550px) {\n  .dock:not(.is-simple) { gap: 12px; }\n  .dock:not(.is-simple) .test-button { min-width: 202px; padding: 0 24px; font-size: 25px; min-height: 68px; }\n  .dock:not(.is-simple) .dock-round { width: 48px; height: 48px; }\n  .tool-btn { font-size: 19px; padding: 0 18px 0 12px; gap: 7px; min-height: 54px; }\n  .tool-btn .pk-icon { width: 26px; height: 26px; }\n}\n/* Stack the coach and controls in the space below the bridge. */\n@container bm (max-width: 1240px) and (min-height: 561px) {\n  .play-tray { flex-direction: column; padding: 0; gap: 12px; border: none; background: none; box-shadow: none; }\n  .robot-bubble { width: max-content; max-width: min(510px, 100%); gap: 12px; }\n  .robot-bubble-mascot { height: 95px; margin: 0; }\n  .dock { justify-content: center; flex-wrap: wrap; gap: 10px; }\n  .hud-bottom { padding-bottom: max(9cqh, env(safe-area-inset-bottom)); }\n  .tool-btn { padding: 0 16px; min-height: 54px; font-size: 18px; }\n  .dock-round { width: 48px; height: 48px; }\n  .test-button { min-width: 190px; min-height: 62px; padding: 0 22px; font-size: 23px; }\n}\n@container bm (max-width: 700px) {\n  .hud-top { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: \"left right\" \"center center\"; gap: 8px; padding: calc(8px + env(safe-area-inset-top)) 10px 6px; }\n  .hud-left { grid-area: left; gap: 8px; }\n  .hud-right { grid-area: right; gap: 6px; }\n  .hud-center { grid-area: center; }\n  .hud-buttons { gap: 8px; }\n  .hud-btn { min-height: 48px; min-width: 48px; }\n  .hud-round { width: 48px; }\n  .hud-round .pk-icon { width: 24px; height: 24px; }\n  .kid-pill { min-height: 48px; padding: 0 20px; font-size: 22px; }\n  .kid-material { width: 100%; padding: 6px 14px 6px 64px; }\n  .kid-logs { width: 46px; left: 0; }\n  .kid-material { padding-left: 48px; }\n  .kid-bar { height: 18px; }\n  .hud-bottom { padding-top: 4px; padding-bottom: max(clamp(74px, 42cqh - 182px, 198px), env(safe-area-inset-bottom)); }\n  .robot-bubble-mascot { height: clamp(68px, 11.5cqh, 104px); }\n  .robot-bubble-say { min-height: 62px; padding: 7px 12px 7px 16px; font-size: clamp(16px, 5cqw, 21px); border-radius: 26px; border-width: 3px; }\n  .robot-bubble-say::before { top: calc(50% - 11px); width: 22px; height: 22px; left: -13px; border-width: 0 0 3px 3px; }\n  .tool-btn { min-height: 54px; padding: 0 18px 0 12px; font-size: 18px; }\n  .dock-round { width: 48px; height: 48px; }\n  .test-button { min-width: 0; min-height: 60px; padding: 0 26px; font-size: 24px; }\n  .countdown > span { font-size: 112px; -webkit-text-stroke-width: 10px; }\n}\n/* Narrow phones: give the two named materials their own row. */\n@container bm (max-width: 520px) {\n  /* Row 1: back + level name | sound + pause. Row 2: the save badge, then (from level 2) the plank bar.\n     Nothing in the top bar can sit on top of anything else, whatever the language or the save state. */\n  .hud-top { grid-template-columns: auto minmax(0, 1fr) auto; grid-template-areas: \"left left buttons\" \"chip center center\"; column-gap: 8px; row-gap: 4px; }\n  .hud-right { display: contents; }\n  .hud-buttons { grid-area: buttons; justify-self: end; }\n  .save-chip-group { grid-area: chip; margin: 0; align-self: center; }\n  .bridge-app.is-gamelab .hud-top { grid-template-rows: auto minmax(48px, auto); }\n  .hud-left { min-width: 0; }\n  .kid-pill { min-width: 0; overflow: hidden; text-overflow: ellipsis; }\n  .hud-center { justify-content: stretch; }\n  .kid-material { min-width: 0; }\n  .kid-bar { min-width: 0; }\n  .dock-tools { justify-content: center; width: 100%; gap: 16px; }\n  .tool-btn { min-height: 44px; font-size: 16px; gap: 6px; padding: 0 14px; }\n  .tool-btn .pk-icon { width: 23px; height: 23px; }\n  .dock:not(.is-simple) { max-width: 356px; gap: 12px 8px; }\n  .dock:not(.is-simple) .test-button { padding: 0 12px; gap: 4px; min-height: 50px; font-size: clamp(16px, 5cqw, 20px); }\n  .dock:not(.is-simple) .test-button .pk-icon { width: 21px; height: 21px; }\n  .tool-check { width: 24px; height: 24px; top: -8px; right: -6px; }\n  .dock { gap: 8px; }\n  .dock-edit { gap: 6px; }\n  .dock-round { width: 44px; height: 44px; }\n  .test-button { padding: 0 20px; font-size: 22px; gap: 8px; }\n}\n@container bm (max-width: 360px) {\n  .hud-top { column-gap: 6px; padding-left: 8px; padding-right: 8px; }\n  .hud-left { gap: 6px; }\n  .hud-btn { min-height: 44px; min-width: 44px; }\n  .hud-round { width: 44px; }\n  .hud-buttons { gap: 6px; }\n  .kid-pill { min-height: 44px; padding: 0 14px; font-size: 18px; }\n}\n@container bm (max-width: 380px) {\n  .robot-bubble { gap: 8px; }\n  .play-tray { gap: 9px; }\n  .dock-edit { gap: 4px; }\n}\n/* ----- Short screens (landscape phones): one tight row, the dock beside the robot ----- */\n@container bm (max-height: 560px) {\n  .hud-top { grid-template-columns: auto minmax(0, 1fr) auto; grid-template-areas: none; padding: calc(8px + env(safe-area-inset-top)) 12px 4px; gap: 10px; align-items: center; }\n  .hud-left, .hud-center { grid-area: auto; }\n  .hud-right { display: flex; grid-area: auto; }\n  .hud-buttons, .save-chip-group { grid-area: auto; }\n  .bridge-app.is-gamelab .hud-top { grid-template-rows: none; }\n  .hud-btn { min-height: 46px; min-width: 46px; }\n  .hud-round { width: 46px; }\n  .hud-round .pk-icon { width: 24px; height: 24px; }\n  .kid-pill { min-height: 46px; padding: 0 18px; font-size: 20px; }\n  .kid-material { width: min(320px, 100%); padding: 4px 14px 4px 54px; }\n  .kid-logs { width: 54px; }\n  .kid-bar { height: 16px; }\n  .hud-bottom { padding: 0 8px max(5cqh, env(safe-area-inset-bottom)); }\n  .play-tray { gap: 10px; min-height: 64px; padding: 5px 9px; border-radius: 30px; border-width: 2px; }\n  .robot-bubble { max-width: 340px; gap: 4px; }\n  .robot-bubble-mascot { height: 62px; margin: -8px 0 0; }\n  .robot-bubble-say { min-height: 48px; padding: 2px 5px 2px 12px; font-size: 15px; border-radius: 22px; border-width: 2px; }\n  .robot-bubble-say::before { display: none; }\n  .dock { flex-wrap: nowrap; gap: 8px; }\n  .tool-btn { min-height: 46px; width: 50px; padding: 0; }\n  .tool-btn > span { display: none; }\n  .tool-btn .pk-icon { width: 28px; height: 28px; }\n  .dock-round { width: 46px; height: 46px; }\n  .dock-edit .dock-round:nth-child(3) { display: grid; }\n  .test-button { min-height: 52px; min-width: 0; padding: 0 20px; font-size: 20px; }\n  .countdown > span { font-size: 90px; -webkit-text-stroke-width: 8px; }\n}\n\n/* ===== Dialogs: the pack's modal frame, violet cards, gold/green accents ===== */\n.modal-backdrop { position: absolute; inset: 0; z-index: 20; display: grid; place-items: center; overflow: hidden; padding: 20px; background: #061831ad; backdrop-filter: blur(6px); }\n.modal { position: relative; width: min(500px, 100%); max-height: 100%; overflow: auto; overscroll-behavior: contain; text-align: center; color: var(--off); padding: 44px 46px 38px;\n  border: 0 solid transparent; border-image: var(--skin-modal-frame) 64 fill / 64px stretch; border-image-outset: 10px; animation: bm-modal-in .25s ease-out; }\n.modal-eyebrow { display: block; margin-bottom: 12px; font-size: 13px; font-weight: 800; letter-spacing: 2px; color: var(--gold); }\n.modal h2 { margin: 0; font-size: 34px; line-height: 1.1; font-weight: 800; color: #fff; text-shadow: 0 2px 0 #1e1b7a, 0 0 22px #7aa0ff55; }\n.modal p { margin: 16px 0; font-size: 16px; line-height: 1.5; font-weight: 600; color: var(--soft); }\n.modal > .primary, .modal > .secondary { width: 100%; }\n.modal-mascot { display: block; height: 124px; width: auto; margin: 10px auto 4px; }\n.modal-symbol { display: grid; place-items: center; width: 84px; height: 84px; margin: 20px auto 14px; border: 0 solid transparent; border-image: var(--skin-icon-tile-purple) 25 fill / 25px stretch; border-image-outset: 7px 5px 5px 5px; }\n.modal-symbol .pk-icon { width: 40px; height: 40px; }\n.modal-actions { display: grid; gap: 14px; margin-top: 6px; }\n.text-button { min-height: 38px; padding: 6px 10px; font-size: 15px; font-weight: 700; color: var(--soft); text-decoration: underline; text-underline-offset: 4px; }\n.text-button:hover { color: #fff; }\n.icon-button { display: inline-flex; align-items: center; justify-content: center; min-width: 52px; height: 52px; padding: 0 10px; color: var(--off); }\n.icon-button .pk-icon, .icon-button svg { width: 22px; height: 22px; }\n.stars { display: flex; justify-content: center; align-items: center; gap: 12px; margin: 14px 0 8px; }\n.stars svg { width: 52px; height: 52px; stroke-width: 1.4; }\n.stars svg:nth-child(2) { width: 66px; height: 66px; transform: translateY(-6px); }\n.stars .earned { color: #fff6b2; fill: var(--gold); filter: drop-shadow(0 4px 0 #b8740088) drop-shadow(0 0 10px #ffc73688); animation: bm-star .7s cubic-bezier(.2, 1.9, .4, 1) both; animation-delay: calc(var(--i, 1) * .22s + .2s); }\n.stars .empty { color: #7e8bd8; fill: #ffffff14; }\n.result-stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin: 18px 0 10px; }\n.result-stats > div { padding: 12px 6px 10px; border: 0 solid transparent; border-image: var(--skin-panel-tip) 32 fill / 24px stretch; border-image-outset: 6px 4px 4px 4px; }\n.result-stats strong { display: block; font-size: 28px; font-weight: 800; color: #fff; }\n.result-stats span { font-size: 12px; font-weight: 700; color: var(--soft); }\n.modal .attempt-summary { margin: 12px 0 18px; font-size: 13px; color: var(--soft); }\n.confetti { position: absolute; inset: 0; z-index: 0; overflow: hidden; pointer-events: none; border-radius: inherit; }\n.confetti i { position: absolute; top: -18px; border-radius: 2px; animation: bm-confetti var(--fall, 2s) ease-in var(--delay, 0s) both; }\n.result-modal > :not(.confetti) { position: relative; z-index: 1; }\n.levels-modal { width: min(560px, 100%); }\n.level-grid { display: grid; gap: 12px; margin: 18px 0; }\n.level-choice { width: 100%; display: flex; align-items: center; gap: 14px; min-height: 76px; padding: 12px 18px 12px 14px; text-align: left; color: #fff; border: 0 solid transparent; border-image: var(--skin-panel-card) 36 fill / 30px stretch; border-image-outset: 6px 4px 4px 4px; }\n.level-choice:hover { filter: brightness(1.1); }\n.level-choice.is-current { filter: brightness(1.12) drop-shadow(0 0 10px #ffc73688); }\n.level-choice > span:first-child { flex-shrink: 0; display: grid; place-items: center; width: 44px; height: 44px; font-size: 16px; font-weight: 800; color: var(--off); background: var(--skin-level-dot-idle) center / contain no-repeat; }\n.level-choice.is-complete > span:first-child { background-image: var(--skin-level-dot-complete); }\n.level-choice.is-current > span:first-child { color: #17214a; background-image: var(--skin-level-dot-active); }\n.level-choice > div { min-width: 0; }\n.level-choice b { font-size: 17px; font-weight: 800; }\n.level-choice em { display: inline-block; margin-left: 8px; padding: 2px 9px; font-size: 11px; font-weight: 800; font-style: normal; color: #2b2247; background: var(--gold); border-radius: 999px; vertical-align: middle; }\n.level-choice small { display: block; margin-top: 3px; font-size: 13px; font-weight: 600; color: var(--lav); }\n.level-choice > span:last-child { margin-left: auto; font-size: 18px; letter-spacing: 1px; white-space: nowrap; color: #ffffff77; }\n.level-choice.is-complete > span:last-child { color: var(--gold); }\n.level-footer { display: flex; align-items: center; gap: 14px; }\n.level-footer > .secondary { flex: 1; }\n.level-pagination { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex: 1.5; }\n.level-pagination > span { font-size: 14px; font-weight: 800; color: #fff; white-space: nowrap; font-variant-numeric: tabular-nums; }\n.level-pagination .icon-button { flex-shrink: 0; min-width: 56px; }\n.previous-page svg, .previous-page .pk-icon { transform: rotate(180deg); }\n\n/* ===== Save status (GameLab contract §7) ===== */\n.save-chip-group { display: flex; align-items: center; gap: 8px; margin-right: 6px; min-width: 0; }\n.save-chip { display: inline-flex; align-items: center; gap: 8px; min-height: 48px; max-width: 240px; padding: 0 18px; border-radius: 999px; font-size: 14px; font-weight: 800; color: #fff; background: linear-gradient(180deg, #656bb7, #29265f); border: 2px solid #a5baff; box-shadow: inset 0 2px 0 #ffffff55; }\n.save-chip span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }\n.save-chip.is-error { color: #ffc9bb; border-color: #ff8a70; }\n.save-chip.is-queued, .save-chip.is-saving, .save-chip.is-idle { color: #ffe08a; }\n.save-chip.is-saved { color: #8dffa6; border-color: #7be28f; }\n.save-icon { flex-shrink: 0; }\n.save-icon.is-saving { animation: bm-spin 1s linear infinite; }\n@keyframes bm-spin { to { transform: rotate(360deg); } }\n.save-retry { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 44px; padding: 0 18px; border-radius: 999px; font-size: 14px; font-weight: 800; color: #05340f; white-space: nowrap; background: linear-gradient(180deg, #7dff85, #05bf25); border: 2px solid #b8ffab; }\n.save-retry:hover { filter: brightness(1.08); }\n.save-line { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 8px; margin: -4px 0 14px; font-size: 13px; font-weight: 700; color: var(--soft); }\n.save-line.is-error { color: #ffb4a0; }\n.save-line.is-queued, .save-line.is-saving, .save-line.is-idle { color: #ffe08a; }\n.save-line.is-saved { color: #8dffa6; }\n.save-line .save-retry { min-height: 40px; }\n.save-modal { width: min(540px, 100%); }\n.save-list { list-style: none; margin: 16px 0; padding: 0; display: grid; gap: 10px; max-height: min(320px, 42cqh); overflow: auto; text-align: left; }\n.save-list li { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; padding: 12px 16px; border-radius: 18px; background: #ffffff14; border: 2px solid #ffffff2b; }\n.save-list b { font-size: 14px; }\n.save-list small { margin-left: auto; font-size: 12px; color: var(--soft); }\n.save-state { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; font-weight: 700; color: var(--soft); }\n.save-state.is-error { color: #ffb4a0; } .save-state.is-saved { color: #8dffa6; }\n.save-state.is-queued, .save-state.is-saving, .save-state.is-idle { color: #ffe08a; }\n.save-list .save-retry { margin-left: auto; min-height: 38px; }\n@container bm (max-width: 760px) {\n  .save-chip span { display: none; }\n  .save-chip { min-width: 46px; padding: 0; justify-content: center; }\n  .save-retry { font-size: 0; gap: 0; min-width: 46px; padding: 0; }\n  .save-list .save-retry, .save-line .save-retry { font-size: 14px; gap: 6px; padding: 0 16px; }\n}\n@keyframes bm-modal-in { from { opacity: 0; transform: translateY(12px) scale(.97); } to { opacity: 1; transform: none; } }\n@keyframes bm-star { 0% { transform: scale(0) rotate(-40deg); } 100% { transform: scale(1) rotate(0); } }\n@keyframes bm-confetti { 0% { transform: translateY(0) rotate(0); opacity: 1; } 100% { transform: translateY(560px) rotate(var(--spin, 300deg)); opacity: .9; } }\n@media (prefers-reduced-motion: reduce) {\n  .bridge-app *, .bridge-app *::before, .bridge-app *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }\n  .cost-pop, .confetti { display: none; }\n  .stars .earned { transform: none; }\n}\n/* While a dialog is open the screen behind it is inert: freeze its animations (and save the battery). */\n.bridge-app [inert], .bridge-app [inert] * { animation-play-state: paused !important; }\n\n/* Compact dialogs on small screens */\n@container bm (max-width: 700px) {\n  .modal-backdrop { padding: 12px; }\n  .modal { padding: 34px 26px 28px; border-image-width: 44px; }\n  .modal h2 { font-size: 28px; }\n  .modal-mascot { height: 96px; }\n  .level-choice { padding: 8px 12px 8px 10px; gap: 10px; min-height: 64px; border-image-width: 24px; }\n  .level-choice b { font-size: 14px; }\n  .level-choice small { font-size: 11px; }\n  .level-choice > span:last-child { font-size: 14px; letter-spacing: 0; }\n  .level-choice em { display: none; }\n  .stars svg { width: 42px; height: 42px; }\n  .stars svg:nth-child(2) { width: 54px; height: 54px; }\n}\n@container bm (max-height: 780px) {\n  .modal { padding: 28px 30px 24px; border-image-width: 44px; }\n  .modal h2 { font-size: 26px; }\n  .modal p { margin: 10px 0; font-size: 14px; line-height: 1.4; }\n  .modal-mascot, .modal-symbol { display: none; }\n  .modal .primary, .modal .secondary { min-height: 48px; font-size: 17px; }\n  .stars { margin: 8px 0 4px; }\n  .stars svg { width: 34px; height: 34px; }\n  .stars svg:nth-child(2) { width: 44px; height: 44px; transform: none; }\n  .result-stats { margin: 10px 0 6px; }\n  .result-stats strong { font-size: 22px; }\n  .level-grid { gap: 8px; margin: 12px 0; }\n  .level-choice { min-height: 52px; }\n  .level-choice small { display: none; }\n}\n@container bm (max-height: 650px) {\n  .levels-modal > p, .levels-modal .modal-eyebrow { display: none; }\n  .level-choice { min-height: 46px; padding-top: 4px; padding-bottom: 4px; }\n  .level-choice > span:first-child { width: 36px; height: 36px; font-size: 14px; }\n}\n@container bm (max-width: 420px) {\n  .level-footer { flex-wrap: wrap; gap: 8px; }\n  .level-pagination { flex: 1 1 100%; }\n  .level-footer > .secondary { flex: 1 1 100%; min-height: 40px; }\n}\n@container bm (max-width: 360px) {\n  .modal { padding: 20px 16px 16px; }\n  .modal h2 { font-size: 22px; }\n  .level-choice { min-height: 40px; }\n  .level-grid { gap: 8px; margin: 10px 0; }\n}\n/* Landscape phones: dialogs shrink so every button stays on screen. */\n@container bm (max-height: 460px) {\n  .modal { padding: 16px 24px 14px; border-image-width: 36px; }\n  .modal-eyebrow, .modal .attempt-summary { display: none; }\n  .modal h2 { font-size: 22px; }\n  .modal p { margin: 6px 0; font-size: 13px; }\n  .stars { margin: 2px 0; }\n  .stars svg { width: 30px; height: 30px; }\n  .stars svg:nth-child(2) { width: 38px; height: 38px; }\n  .result-stats { margin: 6px 0 4px; gap: 8px; }\n  .result-stats > div { padding: 4px 4px 3px; }\n  .result-stats strong { font-size: 20px; }\n  .result-stats span { font-size: 11px; }\n  .modal-actions { gap: 6px; margin-top: 2px; }\n  .modal .primary, .modal .secondary { min-height: 42px; font-size: 15px; }\n  .modal .text-button { min-height: 26px; padding: 2px 8px; font-size: 13px; }\n  .level-grid { gap: 6px; margin: 8px 0; }\n  .level-choice { min-height: 42px; padding: 3px 10px 3px 8px; }\n  .level-choice > span:first-child { width: 32px; height: 32px; font-size: 13px; }\n  .level-choice b { font-size: 12px; }\n  .level-footer .icon-button { min-width: 44px; height: 42px; }\n  .save-list { max-height: 120px; }\n}\n@container bm (min-width: 701px) and (max-height: 650px) {\n  .modal { width: min(620px, 100%); }\n  .modal-actions { grid-template-columns: 1fr 1fr; gap: 10px; }\n  .modal-actions > .primary { grid-column: 1 / -1; }\n  .pause-modal .modal-actions { grid-template-columns: 1fr 1fr 1fr; }\n  .pause-modal .modal-actions > .primary { grid-column: auto; }\n  .level-grid { grid-template-columns: 1fr 1fr; }\n}\n\n\n/* ===== Welcome screen for grades 1-2 (design reference \"01-kirish\"). It is drawn at a fixed design size and\n   scaled to fit, so nothing ever scrolls: wide 1600 x 900, tall (portrait) 520 x 940. The picture behind it\n   is the same river scene, blurred, so the screen is full-bleed on any window shape. ===== */\n.modal-backdrop.ki-backdrop { padding: 0; background: #046af2 var(--ki-bg) center / cover no-repeat; backdrop-filter: none; }\n.modal-backdrop.ki-backdrop::before { content: \"\"; position: absolute; inset: 0; background: #0a165040; backdrop-filter: blur(16px); }\n.modal.ki { --fit: 1; position: absolute; left: 50%; top: 50%; width: 1600px; height: 900px; max-height: none; padding: 0; overflow: hidden; text-align: center; color: #fff; transform: translate(-50%, -50%) scale(var(--fit)); transform-origin: center;\n  border: 0; border-image: none; background: var(--ki-bg) 0 0 / 100% 100% no-repeat, #046af2; animation: ki-in .3s ease-out; }\n@keyframes ki-in { from { opacity: 0; transform: translate(-50%, -48%) scale(calc(var(--fit) * .97)); } }\n\n.ki .ki-title { position: absolute; left: 0; right: 0; top: 26px; margin: 0; font-size: 120px; line-height: 1.05; font-weight: 900; letter-spacing: -1px; color: #fff; -webkit-text-stroke: 16px #18246e; paint-order: stroke fill; text-shadow: 0 8px 0 #18246e; }\n.ki .ki-title span { color: #ffd335; }\n.ki .ki-title em { font-style: normal; }\n.ki .ki-lead { position: absolute; left: 0; right: 0; top: 178px; margin: 0; font-size: 54px; line-height: 1.1; font-weight: 900; color: #17206b; }\n\n.ki-scene { position: absolute; inset: 0; pointer-events: none; }\n.ki-scene > img, .ki-scene > .mascot { position: absolute; max-width: none; filter: drop-shadow(0 8px 6px #0a104066); }\n.ki-truck { left: 244px; top: 236px; width: 276px; height: auto; }\n.ki-mascot { left: 1196px; top: 218px; height: 242px; width: auto; }\n.ki-flag { left: 1410px; top: 296px; height: 160px; width: auto; }\n.ki-scene > .ki-planks { position: absolute; left: 510px; top: 404px; width: 580px; height: 56px; }\n/* A plank: light top edge, warm grain, dark bottom edge, a knot, two shiny nails and a soft shadow under the bridge. */\n.ki-planks { display: flex; gap: 5px; filter: drop-shadow(0 10px 5px #0a104080); }\n.ki-planks i { position: relative; flex: 1; border-radius: 10px; border: 3px solid #7b3f10;\n  background:\n    radial-gradient(circle at 15px 16px, #fff 0 1px, #cfd6e4 2px 3.5px, #6b5f58 4.5px, transparent 5.5px),\n    radial-gradient(circle at calc(100% - 15px) calc(100% - 16px), #fff 0 1px, #cfd6e4 2px 3.5px, #6b5f58 4.5px, transparent 5.5px),\n    repeating-linear-gradient(90deg, #8f4f1a14 0 2px, transparent 2px 11px, #ffe9b414 11px 13px, transparent 13px 24px),\n    repeating-linear-gradient(180deg, #7a3f0f18 0 1px, transparent 1px 7px),\n    linear-gradient(180deg, #ffd88f 0, #f0ae5b 20%, #de8f3d 58%, #b9692a 100%);\n  box-shadow: inset 0 4px 0 #fff1c88c, inset 0 -5px 0 #8a4a1699, inset 3px 0 0 #ffffff30, inset -3px 0 0 #00000018; }\n.ki-planks i:nth-child(2)::after { content: \"\"; position: absolute; left: 46%; top: 38%; width: 22%; height: 26%; border-radius: 50%; background: radial-gradient(ellipse, #9a561f 0 30%, #b8732f 32% 55%, transparent 62%); opacity: .55; }\n.ki-planks i:nth-child(3)::after { content: \"\"; position: absolute; left: 14%; top: 30%; width: 14%; height: 20%; border-radius: 50%; background: radial-gradient(ellipse, #9a561f 0 30%, #b8732f 32% 55%, transparent 62%); opacity: .45; }\n\n.ki-panel { position: absolute; left: 0; right: 0; bottom: 0; top: 540px; background: linear-gradient(180deg, #34308a, #211e66); border-top: 8px solid #2ee8ff; border-radius: 90px 90px 0 0 / 44px 44px 0 0; box-shadow: 0 -12px 34px #0a104077; }\n.ki-steps { position: absolute; left: 30px; right: 30px; top: 22px; margin: 0; padding: 0; list-style: none; display: grid; grid-template-columns: repeat(3, 1fr); }\n.ki-steps li { position: relative; display: flex; flex-direction: column; align-items: center; gap: 4px; }\n.ki-steps li + li::before { content: \"\"; position: absolute; left: -16px; top: 48px; width: 30px; height: 30px; border: solid #ffd335; border-width: 0 11px 11px 0; border-radius: 3px; transform: rotate(-45deg); }\n.ki .ki-steps b { font-size: 45px; line-height: 1.1; font-weight: 900; text-shadow: 0 3px 0 #14104a; }\n.ki-art { position: relative; display: block; width: 260px; height: 128px; }\n.ki-art-in { position: absolute; left: 0; top: 0; width: 260px; height: 128px; transform-origin: 0 0; }\n.ki-art-dots svg { position: absolute; inset: 0; }\n/* The fingertip (22/46 across, 2/58 down the glove) rests on the yellow dot at (84, 50), the glove turned to hang down-left. */\n.ki-art-dots .ki-hand { position: absolute; left: 60px; top: 53px; width: 58px; height: 72px; transform-origin: 27.7px 2.5px; transform: rotate(36deg); filter: drop-shadow(0 4px 3px #0a104088); }\n.ki-art-bridge .ki-rock { position: absolute; bottom: 4px; width: 112px; height: auto; }\n.ki-art-bridge .ki-rock-l { left: 0; }\n.ki-art-bridge .ki-rock-r { right: 0; scale: -1 1; }\n.ki-art-bridge .ki-planks { position: absolute; left: 20px; right: 20px; top: 30px; height: 34px; }\n.ki-art-bridge .ki-planks i { border-width: 2px; border-radius: 6px; box-shadow: inset 0 2px 0 #fff1c88c, inset 0 -3px 0 #8a4a1699; }\n.ki-mini-truck { position: absolute; right: 6px; bottom: 8px; width: 178px; height: auto; filter: drop-shadow(0 6px 4px #0a104066); }\n.ki-speed { position: absolute; left: 0; top: 48px; width: 74px; height: 50px; background: linear-gradient(#fff, #fff) 0 0 / 100% 5px no-repeat, linear-gradient(#fff, #fff) 14px 20px / 80% 5px no-repeat, linear-gradient(#fff, #fff) 4px 40px / 90% 5px no-repeat; border-radius: 3px; opacity: .85; }\n.ki .ki-cta { position: absolute; left: 0; right: 0; bottom: 22px; margin: auto; width: 760px; min-height: 108px; padding: 0 40px; font-size: 72px; font-weight: 900; color: #fff; border-image-width: 44px; text-shadow: 0 4px 0 #0b6a22; }\n.ki .ki-cta .pk-icon { width: 64px; height: 64px; }\n\n/* Portrait: designed on a 340 x 600 sheet (a phone is about 360 wide), title on two lines, the three steps\n   stacked with their pictures small and each caption on one line. */\n.modal.ki.ki-tall { width: 340px; height: 600px; background: var(--ki-bg) 50% 44px / auto 400px no-repeat, #046af2; }\n.ki-tall .ki-title { top: 6px; font-size: 68px; line-height: .94; letter-spacing: -.5px; -webkit-text-stroke-width: 9px; text-shadow: 0 5px 0 #18246e; }\n.ki-tall .ki-lead { top: 132px; font-size: 22px; }\n.ki-tall .ki-truck { left: 0; top: 182px; width: 98px; }\n.ki-tall .ki-mascot { left: 270px; top: 168px; height: 84px; }\n.ki-tall .ki-flag { left: 314px; top: 192px; height: 56px; }\n.ki-tall .ki-scene > .ki-planks { left: 38px; top: 232px; width: 246px; height: 24px; }\n.ki-tall .ki-planks { gap: 3px; filter: drop-shadow(0 5px 3px #0a104080); }\n.ki-tall .ki-planks i { border-width: 2px; border-radius: 6px; box-shadow: inset 0 2px 0 #fff1c88c, inset 0 -3px 0 #8a4a1699; background-size: auto; }\n.ki-tall .ki-panel { top: 322px; border-top-width: 6px; border-radius: 44px 44px 0 0 / 24px 24px 0 0; }\n.ki-tall .ki-steps { left: 14px; right: 14px; top: 12px; grid-template-columns: 1fr; gap: 3px; }\n.ki-tall .ki-steps li { flex-direction: row; gap: 10px; min-height: 56px; }\n.ki-tall .ki-steps li + li::before { display: none; }\n.ki-tall .ki-steps b { flex: 1; text-align: left; font-size: 21px; line-height: 1.1; text-wrap: balance; text-shadow: 0 2px 0 #14104a; }\n.ki-tall .ki-art { flex: none; width: 80px; height: 40px; }\n.ki-tall .ki-art-in { transform: scale(.308); }\n.ki-tall .ki-cta { bottom: 14px; width: 300px; min-height: 56px; padding: 0 20px; font-size: 38px; border-image-width: 28px; }\n.ki-tall .ki-cta .pk-icon { width: 32px; height: 32px; }\n\n.gl-cta { position: relative; z-index: 1; display: inline-flex; align-items: center; justify-content: center; gap: 14px; width: 540px; min-height: 92px; padding: 0 34px; font-size: 34px; font-weight: 800; color: #fff; animation: bm-cta 2.4s ease-in-out infinite; border-image-width: 36px; }\n.gl-cta .pk-icon { width: 38px; height: 38px; }\n\n/* ===== The guide: a pointing hand, one dashed line and rings drawn over the real game. Decoration only:\n   nothing here takes a click or dims the screen. ===== */\n.guide { position: absolute; inset: 0; z-index: 12; overflow: hidden; pointer-events: none; }\n.guide-art { position: absolute; left: 0; top: 0; overflow: visible; }\n.guide-ghost line { stroke-linecap: round; fill: none; }\n.guide-ghost-shadow { stroke: #0a1040; stroke-width: 12; opacity: .4; }\n.guide-ghost.is-road .guide-ghost-line { stroke: #ffc736; stroke-width: 7; stroke-dasharray: 2 13; animation: guide-march 1s linear infinite; }\n.guide-ghost.is-support .guide-ghost-line { stroke: #bfe3ff; stroke-width: 6; stroke-dasharray: 2 12; animation: guide-march 1s linear infinite; }\n.guide-warn line { stroke: #ff6b4a; stroke-width: 12; stroke-linecap: round; opacity: .85; animation: guide-warn 1.2s ease-in-out infinite; }\n.guide-mark { position: absolute; width: 58px; height: 58px; margin: -29px 0 0 -29px; border-radius: 50%; border: 5px solid #ff6b4a; box-shadow: 0 0 14px 2px #ff6b4acc; animation: guide-warn 1.2s ease-in-out infinite; }\n/* The fingertip is at the (left, top) point. The outer box taps; the inner box turns the hand so it\n   leaves the target to one side: below-left of a dot (the letter under it stays readable), to the right of a button. */\n.guide-hand { position: absolute; width: 0; height: 0; animation: guide-tap 1.3s ease-in-out infinite; }\n.guide-hand-turn { position: absolute; left: -22px; top: -2px; width: 46px; height: 58px; transform-origin: 22px 2px; filter: drop-shadow(0 4px 4px #0a104077); }\n.guide-hand-tip { position: absolute; left: -13px; top: -13px; width: 26px; height: 26px; border-radius: 50%; border: 4px solid #ffe336; box-shadow: 0 0 0 2px #764107, 0 0 10px #ffed49; opacity: 0; animation: guide-touch 1.3s ease-out infinite; }\n.guide-hand.is-button::before { content: \"\"; position: absolute; left: -10px; top: -10px; width: 20px; height: 20px; border-radius: 50%; background: #ffdc3e; box-shadow: 0 0 0 2px #fff, 0 1px 7px #b27112; }\n.guide-hand .pk-icon, .guide-hand svg { display: block; }\n@keyframes guide-tap { 0%, 100% { transform: scale(.94); } 40% { transform: translate(0, 0); } 55% { transform: translate(0, 0) scale(.92); } }\n@keyframes guide-touch { 0%, 38% { opacity: 0; transform: scale(.4); } 45% { opacity: .95; } 100% { opacity: 0; transform: scale(1.6); } }\n@keyframes guide-march { to { stroke-dashoffset: -15; } }\n@keyframes guide-warn { 50% { opacity: .35; } }\n\n/* The robot's bubble: closing it hides only this level's hint; the robot stays and brings it back. */\n.robot-bubble-say { padding-right: clamp(5px, 1cqw, 16px); }\n.robot-close { flex: none; display: grid; place-items: center; width: 44px; height: 44px; margin-left: auto; border-radius: 50%; color: #4d5694; background: #e3e8ff; border: 2px solid #b9c4ff; }\n.robot-close:hover { background: #d3dbff; }\n.robot-close .pk-icon { width: 20px; height: 20px; filter: brightness(0) opacity(.55); }\n.robot-bubble-say { flex-direction: row; align-items: center; gap: clamp(4px, 1cqw, 12px); }\n.robot-bubble-text { flex: 1; }\n.robot-bubble.is-closed { flex: none; }\n.robot-reopen { position: relative; display: flex; align-items: center; padding: 0; min-width: 64px; min-height: 44px; border-radius: 50%; }\n.robot-reopen .robot-bubble-mascot { margin: 0; height: clamp(52px, 11cqh, 98px); }\n.robot-help { position: relative; margin-left: -4px; z-index: 3; display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; font-size: 28px; font-weight: 900; color: #3a2a00; background: linear-gradient(180deg, #ffe27a, #ffb300); border: 3px solid #fff; box-shadow: 0 4px 8px #0a104088; animation: guide-bob 2s ease-in-out infinite; }\n@keyframes guide-bob { 50% { transform: translateY(-3px); } }\n.robot-bubble-mascot { animation: bm-bob 2.6s ease-in-out infinite; }\n@media (prefers-reduced-motion: reduce) { .guide-hand, .guide-hand-tip, .guide-ghost line, .guide-warn line, .guide-mark, .robot-help, .robot-bubble-mascot { animation: none; } .guide-hand { transform: translate(0, 0); } .guide-ghost line { stroke-dasharray: none; } }\n\n/* ===== Layered 2D scene (design pack art) ===== */\n.sc-root { position: absolute; inset: 0; overflow: hidden; background: #046af2; }\n.sc-stage { position: absolute; left: 0; top: 0; width: 1600px; height: 900px; transform-origin: 0 0; will-change: transform; }\n.sc-layer, .sc-bank { position: absolute; left: 0; top: 0; width: 0; height: 0; }\n.sc-sprite, .sc-slab, .sc-foam, .sc-beam, .sc-plate-img, .sc-plant, .sc-bloom, .sc-truck { position: absolute; max-width: none; user-select: none; pointer-events: none; -webkit-user-drag: none; }\n.sc-sprite { scale: var(--flip, 1) 1; }\n.sc-sky, .sc-plate, .sc-water, .sc-road { position: absolute; }\n.sc-plate { overflow: hidden; -webkit-mask-image: linear-gradient(transparent, #000 110px); mask-image: linear-gradient(transparent, #000 110px); }\n.sc-plate-img { left: 0; top: 0; }\n.sc-water { background: var(--water) center top / 820px 100% repeat-x; -webkit-mask-image: linear-gradient(transparent, #000 140px); mask-image: linear-gradient(transparent, #000 140px); overflow: hidden; }\n.sc-shimmer { position: absolute; inset: 0; background: var(--water) center top / 1010px 100% repeat-x; mix-blend-mode: screen; opacity: .24; }\n.sc-shimmer-a { animation: sc-shimmer 13s ease-in-out infinite alternate; }\n.sc-shimmer-b { animation: sc-shimmer 17s ease-in-out -6s infinite alternate-reverse; scale: -1 1; opacity: .18; }\n.sc-slab { -webkit-mask-image: linear-gradient(#000 78%, transparent); mask-image: linear-gradient(#000 78%, transparent); }\n.sc-ridge { -webkit-mask-image: linear-gradient(#000 14%, transparent 27%); mask-image: linear-gradient(#000 14%, transparent 27%); }\n.sc-road { box-sizing: border-box; border-top: 3px solid #bfc6e4; border-bottom: 3px solid #bfc6e4;\n  background: repeating-linear-gradient(90deg, #ffe455 0 44px, transparent 44px 84px) 0 50% / 100% 5px no-repeat, linear-gradient(180deg, #4a517a, #2d375b); }\n.sc-edge { position: absolute; left: 0; top: 0; width: 0; height: 0; }\n.sc-beam { left: 0; top: 0; filter: drop-shadow(0 3px 2px #0b1a4a66); }\n.sc-edge-support .sc-beam { filter: drop-shadow(0 0 1.5px #1e1b7a) drop-shadow(0 3px 3px #0b1a4a88); }\n.sc-beam.is-new { animation: sc-pop .28s cubic-bezier(.3, 1.6, .5, 1); }\n.sc-beam.is-selected { filter: drop-shadow(0 0 7px #ffc736) brightness(1.18); }\n.sc-abutment::before { content: \"\"; position: absolute; inset: 0; background: repeating-linear-gradient(90deg, transparent 0 24px, #51384c88 24px 26px, transparent 26px 58px); mask-image: repeating-linear-gradient(black 0 20px, transparent 20px 44px); }\n.sc-abutment {\n  position: absolute; width: 60px; height: 90px; border: 2px solid #463447; border-radius: 4px 4px 13px 13px;\n  background: repeating-linear-gradient(#efdeb9 0 2px, transparent 2px 19px, #554356 19px 22px),\n    linear-gradient(90deg,#917366,#c69f84 30%,#ab8471 74%,#695062 76%);\n  box-shadow: inset 0 7px 8px #42283799, 0 7px 6px #3c254966;\n}\n.sc-bank .sc-sign { display: none; }\n@container bm (min-aspect-ratio: 3/2) { .sc-bank .sc-sign { display: block; } }\n.sc-truck { left: 0; top: 0; width: 560px; height: 364px; transform-origin: 0 0; }\n.sc-body { position: absolute; width: 100%; height: 100%;\n  mask-image: radial-gradient(circle at 109px 306px, transparent 57px, black 59px), radial-gradient(circle at 369px 306px, transparent 57px, black 59px);\n  mask-composite: intersect;\n}\n.sc-wheel {\n  position: absolute; top: 248px; width: 116px; height: 116px; border-radius: 50%;\n  background: radial-gradient(circle, #e5e7ff 0 12%, #9f9bc9 15% 20%, #454260 21% 23%, transparent 24% 36%, #9695bb 37% 39%, #161329 41%, #38354c 54%, #151222 68%),\n    repeating-conic-gradient(#5b5677 0 19deg,#c4c2ec 20deg 60deg);\n  box-shadow: inset 0 0 0 4px #161225;\n}\n.sc-wheel::before { content: \"\"; position: absolute; left: 52px; top: 30px; width: 12px; height: 8px; border-radius: 50%; background: #fff; }\n.sc-truck:not(.is-falling)::before { content: \"\"; position: absolute; left: 12px; bottom: -14px; width: 470px; height: 38px; background: radial-gradient(ellipse, #2a1625b3, transparent 70%); }\n.scene-hitlayer.is-locked { opacity: 0; pointer-events: none; }\n.sc-fx { position: absolute; inset: 0; pointer-events: none; }\n.sc-sway { transform-origin: 50% 100%; animation: sc-sway 6s ease-in-out infinite alternate; }\n.sc-flag { transform-origin: 50% 100%; animation: sc-sway 3.2s ease-in-out infinite alternate; }\n.sc-cloud { animation: sc-cloud 60s linear infinite alternate; }\n.sc-foam { opacity: .55; animation: sc-foam 3.2s ease-in-out infinite alternate; }\n.sc-front { position: absolute; inset: 0; pointer-events: none; }\n.sc-plant { bottom: -7%; width: clamp(120px, 17cqw, 300px); height: auto; }\n.sc-plant-l { left: -5%; }\n.sc-plant-r { right: -5%; scale: -1 1; }\n.sc-bloom { bottom: -2%; width: clamp(44px, 5cqw, 86px); height: auto; }\n.sc-bloom-l { left: 17%; }\n.sc-bloom-r { right: 17%; }\n.sc-root.is-still * { animation-play-state: paused !important; }\n@keyframes sc-sway { from { rotate: -1deg; } to { rotate: 1.2deg; } }\n@keyframes sc-cloud { to { translate: 220px 0; } }\n@keyframes sc-foam { from { scale: .94 1; opacity: .4; } to { scale: 1.06 1; opacity: .7; } }\n@keyframes sc-shimmer { from { background-position: 0% top; } to { background-position: 100% top; } }\n@keyframes sc-pop { from { transform: scale(.05); } to { transform: scale(1); } }\n.node-cue { filter: drop-shadow(0 0 5px #ffd335) drop-shadow(0 0 12px #ffc736); animation: bm-breathe 1.2s ease-in-out infinite; }\n\n/* ===== Kid-sized dialogs and the save chip ===== */\n.modal .result-say { margin: 10px 0 14px; font-size: 24px; line-height: 1.25; font-weight: 800; color: #fff; }\n.modal .result-hint { font-size: 18px; color: var(--soft); }\n.result-modal .primary { min-height: 72px; font-size: 28px; }\n.result-modal .secondary, .pause-modal .primary, .pause-modal .secondary { min-height: 64px; font-size: 24px; }\n.save-chip { justify-content: center; min-width: 48px; min-height: 48px; padding: 0 14px; }\n.save-chip:not(.is-error) span { display: none; }\n\n@container bm (max-height: 560px) and (max-width: 720px) {\n  .play-tray { gap: 5px; padding: 3px 5px; }\n  .play-tray .dock { gap: 5px; }\n  .dock-tools, .dock-edit { gap: 4px; }\n  .dock-round, .tool-btn { min-height: 44px; width: 44px; height: 44px; }\n  .test-button { min-height: 46px; padding: 0 12px; font-size: 17px; gap: 4px; }\n  .test-button .pk-icon { width: 20px; height: 20px; }\n  .robot-bubble-say { font-size: 14px; }\n  .robot-bubble-mascot { height: 50px; }\n}\n";
 // src/gamelab/Game.jsx
 function Game({ context, lang, progress, saveState, onAttemptStart, onAttemptEnd, onRetrySave, onExit, onEvent }) {
 	const host = useRef({});
@@ -7127,12 +6391,12 @@ export { Game as default };
 export const gameCenterManifest = {
   "contractVersion": 1,
   "gameId": "bridge-master",
-  "version": "1.3.0",
+  "version": "2.1.0",
   "kind": "level",
   "title": {
-    "uz": "Bridge Master",
-    "ru": "Bridge Master",
-    "en": "Bridge Master"
+    "uz": "Ko‘prik quramiz!",
+    "ru": "Строим мост!",
+    "en": "Let’s build a bridge!"
   },
   "languages": [
     "uz",
@@ -7140,7 +6404,7 @@ export const gameCenterManifest = {
     "en"
   ],
   "ageRange": {
-    "min": 8
+    "min": 6
   },
   "orientation": "any",
   "devices": {
@@ -7155,22 +6419,7 @@ export const gameCenterManifest = {
     "bridge-02",
     "bridge-03",
     "bridge-04",
-    "bridge-05",
-    "bridge-06",
-    "bridge-07",
-    "bridge-08",
-    "bridge-09",
-    "bridge-10",
-    "bridge-11",
-    "bridge-12",
-    "bridge-13",
-    "bridge-14",
-    "bridge-15",
-    "bridge-16",
-    "bridge-17",
-    "bridge-18",
-    "bridge-19",
-    "bridge-20"
+    "bridge-05"
   ],
   "requiredCapabilities": [],
   "dependencies": [],

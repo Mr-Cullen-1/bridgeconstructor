@@ -3,6 +3,7 @@ import { createHash } from "node:crypto";
 import { readFile, readdir } from "node:fs/promises";
 import { parseAst } from "rolldown/parseAst";
 import { createManifest } from "../src/gamelab/manifest.js";
+import { PACK_SIZE } from "../src/games/bridge-master/levels/pack.js";
 import { validateManifest } from "../src/gamelab/validateManifest.js";
 
 const source = await readFile(new URL("../delivery/gamelab/Game.jsx", import.meta.url), "utf8");
@@ -30,6 +31,7 @@ const levelIds = await Promise.all(
   (await readdir(levelDirectory))
     .filter((name) => /^bridge-\d+\.json$/.test(name))
     .sort()
+    .slice(0, PACK_SIZE)
     .map(async (name) => JSON.parse(await readFile(new URL(name, levelDirectory), "utf8")).id),
 );
 assert.deepEqual(validateManifest(manifest), [], "Manifest must satisfy contract §4");

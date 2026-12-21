@@ -1,6 +1,6 @@
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { getEdgeKey } from "./engine/graph.js";
-import { levels as defaultLevels } from "./levels/index.js";
+import { kidsLevels as defaultLevels } from "./levels/index.js";
 import { validateLevel } from "./engine/levelValidation.js";
 import { useBridgeGame } from "./hooks/useBridgeGame.js";
 import { useGameInput } from "./hooks/useGameInput.js";
@@ -8,16 +8,15 @@ import { useSimulation } from "./hooks/useSimulation.js";
 import { usePreferences } from "./hooks/usePreferences.js";
 import { useLmsEvents } from "./hooks/useLmsEvents.js";
 import { useAttemptReporting, MODE_ID } from "./hooks/useAttemptReporting.js";
-import { useOnboarding } from "./hooks/useOnboarding.js";
-import { lessonFor } from "./onboarding/steps.js";
-import Onboarding from "./components/Onboarding.jsx";
-import { getDictionary, normalizeLang, levelText } from "./i18n/index.js";
+import { getGuide, lessonFor } from "./onboarding/guide.js";
+import GuideOverlay from "./components/GuideOverlay.jsx";
+import { getDictionary, normalizeLang } from "./i18n/index.js";
 import BridgeScene from "./components/BridgeScene.jsx";
 import GameToolbar from "./components/GameToolbar.jsx";
 import Modal from "./components/Modal.jsx";
 import Icon from "./components/Icon.jsx";
 import PackIcon from "./components/PackIcon.jsx";
-import Mascot from "./components/Mascot.jsx";
+import RobotBubble from "./components/RobotBubble.jsx";
 import { img, skinVars } from "./assets/design/index.js";
 import ResultModal from "./components/ResultModal.jsx";
 import LevelSelect from "./components/LevelSelect.jsx";
@@ -38,7 +37,7 @@ export function starsFromProgress(progress, scoreVersion = 1) {
   return stars;
 }
 export default function BridgeMaster({
-  classLevel = 5,
+  classLevel = 2,
   lang = "uz",
   config = defaultConfig,
   progress,
@@ -65,7 +64,7 @@ export default function BridgeMaster({
       classLevel={
         Number.isInteger(classLevel) && classLevel >= 1 && classLevel <= 11
           ? classLevel
-          : 5
+          : 2
       }
       lang={normalizeLang(lang)}
       config={config}
@@ -101,7 +100,9 @@ function Game({
   const [showLevels, setShowLevels] = useState(false),
     [showSave, setShowSave] = useState(false),
     [exited, setExited] = useState(false),
-    [localScores, setScores] = useState({});
+    [localScores, setScores] = useState({}),
+    // The level whose hint the child closed with × (only that level; the next one opens its hint again).
+    [helpClosed, setHelpClosed] = useState(null);
   const { sound, toggleSound, reducedMotion, play } = usePreferences();
   const {
     state,
@@ -155,7 +156,6 @@ function Game({
     };
   }, [state.playerEdges.length, state.message, state.phase, simulation.countdown, simulation.broken, play]);
   const levelIndex = levels.findIndex((l) => l.id === state.level.id);
-  const progressStart = Math.floor(levelIndex / 5) * 5;
   useEffect(() => {
     if (state.phase === "success")
       setScores((previous) => ({
@@ -183,6 +183,7 @@ function Game({
     });
     setShowLevels(false);
     setExited(false);
+    setHelpClosed(null);
   };
   const selectLevels = () => {
     rawDispatch({ type: "PAUSE" });
@@ -222,7 +223,6 @@ function Game({
     shell.current?.toggleAttribute("inert", overlayOpen);
   }, [overlayOpen]);
   const input = useGameInput({ state, dispatch });
-  const tutorial = state.level.difficulty === 1 && state.phase === "building";
   const missingRoadIndex = state.level.roadNodeIds.findIndex(
     (id, i, ids) =>
       i < ids.length - 1 &&
@@ -231,58 +231,77 @@ function Game({
           edge.type === "road" && edge.id === getEdgeKey(id, ids[i + 1]),
       ),
   );
-  const tutorialTestReady = tutorial && missingRoadIndex === -1;
-  // Guided lessons: the first three levels are taught in full, a few later ones get a short note about
-  // what is new. A lesson opens once, on a level the player has not completed. A host can switch them
-  // off (`config.onboarding: false`), list lessons already seen (`config.onboardingSeen`) and is told
-  // when one ends (`config.onOnboardingDone(lessonId)`; "*" when the player skipped them all).
-  const lesson = useMemo(() => lessonFor(state.level), [state.level]);
-  const tour = useOnboarding({
-    lesson,
-    enabled: config.onboarding !== false && !scores[state.level.id],
-    seen: config.onboardingSeen,
-    ctx: { state, roadReady: missingRoadIndex === -1 },
-    onFinish: config.onOnboardingDone,
-  });
-  const tourVisible = tour.running && state.phase === "building" && !overlayOpen;
-  const tutorialNodeId =
-    tutorial && missingRoadIndex >= 0
-      ? state.level.roadNodeIds[
-          missingRoadIndex +
-            (state.selectedNodeId === state.level.roadNodeIds[missingRoadIndex]
-              ? 1
-              : 0)
-        ]
-      : null;
+  const roadReady = missingRoadIndex === -1;
+  // Only the first level opens with the big welcome screen. Every later level starts building at once:
+  // the robot's sentence tells the child what is new, and there is no extra screen to read.
+  const welcome = state.phase === "intro" && state.level.difficulty <= 1;
+  const autoStart = state.phase === "intro" && !welcome;
+  useEffect(() => {
+    if (autoStart && !showLevels && !showSave && !exited) rawDispatch({ type: "START_BUILDING" });
+  }, [autoStart, showLevels, showSave, exited, state.level, rawDispatch]);
   const materialLeft = state.level.budget - derived.budgetUsed;
   const levelHint = t.levelHints?.[state.level.id];
-  const names = levelText(state.level, t);
-  // The robot's pose follows what the player is doing (design pack: point / think / explain).
+
+  // The robot reads the real game state (see onboarding/guide.js): what is built, what is selected, which
+  // tool is active, what the last failed test lacked. Undo, redo, delete, Esc and Retry all just change
+  // that state, so the sentence and the pointing hand always follow.
+  const lesson = useMemo(() => lessonFor(state.level), [state.level]);
+  const guide = useMemo(
+    () =>
+      getGuide({
+        level: state.level,
+        edges: derived.edges,
+        selectedNodeId: state.selectedNodeId,
+        selectedEdgeId: state.selectedEdgeId,
+        activeEdgeType: state.activeEdgeType,
+        afterFailure: state.lastFailure,
+      }),
+    [state.level, derived.edges, state.selectedNodeId, state.selectedEdgeId, state.activeEdgeType, state.lastFailure],
+  );
+  const hostSeen = config.onboardingSeen ?? [];
+  const lessonOn = Boolean(
+    config.onboarding !== false &&
+      lesson &&
+      !scores[state.level.id] &&
+      !hostSeen.includes("*") &&
+      !hostSeen.includes(lesson.id),
+  );
+  const helpOpen = helpClosed !== state.level.id;
+  const building = state.phase === "building" && !overlayOpen;
+  // The hand and the glowing dot appear on the guided levels, and after a failed test on any level.
+  const showCue = building && (lessonOn || (config.onboarding !== false && Boolean(state.lastFailure)));
+  const pointing = showCue && helpOpen;
+  // A new "lesson finished" notice for the host once the guided level is won.
+  const reported = useRef(new Set());
+  useEffect(() => {
+    if (state.phase !== "success" || !lesson || reported.current.has(lesson.id)) return;
+    reported.current.add(lesson.id);
+    config.onOnboardingDone?.(lesson.id);
+  }, [state.phase, lesson, config]);
+  const guideText = () => {
+    const [key, ...args] = guide.say;
+    const value = t.guide[key];
+    return typeof value === "function" ? value(...args) : value;
+  };
   const pose = state.message
     ? "explain"
     : state.phase === "testing"
       ? "idle"
-      : state.activeEdgeType === "support"
-        ? "think"
-        : "point";
+      : guide.kind === "ready"
+        ? "success"
+        : state.lastFailure
+          ? "retry"
+          : ["support-tool", "support", "support-more", "weak"].includes(guide.kind)
+            ? "think"
+            : "point";
   const skins = useMemo(() => skinVars(), []);
   const hint = state.message
-    ? [t.messages[state.message], state.message === "budget" && levelHint]
-        .filter(Boolean)
-        .join(" ")
+    ? [t.messages[state.message], state.message === "budget" && levelHint].filter(Boolean).join(" ")
     : state.phase === "testing"
       ? t.testing
-      : state.selectedNodeId
-        ? t.chooseNext
-        : state.selectedEdgeId
-          ? t.selectedEdge
-          : state.level.difficulty > 1
-            ? levelHint || t.hintSupport
-            : state.playerEdges.length >= 4
-              ? t.hintTest
-              : state.playerEdges.length
-                ? t.hintNext
-                : t.hintFirst;
+      : guide.say[0] === "roadFirst" && levelHint && !lesson
+        ? levelHint
+        : guideText();
   return (
     <main
       ref={appRoot}
@@ -298,11 +317,11 @@ function Game({
           edges={derived.edges}
           dispatch={dispatch}
           t={t}
-          pose={simulation.vehiclePose}
+          progress={simulation.progress}
           broken={simulation.broken}
           collapseSeconds={simulation.collapseSeconds}
           countdown={simulation.countdown}
-          tutorialNodeId={tutorialNodeId}
+          cueNodeId={showCue ? guide.cueNodeId : null}
           hintId={hintId}
           reducedMotion={reducedMotion}
           hudTop={
@@ -311,66 +330,27 @@ function Game({
                 <button type="button" className="hud-btn hud-round hud-back" aria-label={t.leave} onClick={exitGame}>
                   <PackIcon name="back" />
                 </button>
-                <button type="button" className="hud-btn hud-levels" onClick={selectLevels}>
-                  <span className="hud-levels-icon"><Icon name="grid" size={22} /></span>
-                  <span className="hud-levels-text">{t.levels}</span>
-                </button>
-                <div className="level-card">
-                  <span className="level-number">{String(levelIndex + 1).padStart(2, "0")}</span>
-                  <div className="level-copy">
-                    <span className="eyebrow">
-                      {t.level} {levelIndex + 1} / {levels.length}
-                    </span>
-                    <h1>{names.title}</h1>
-                  </div>
-                  <div className="level-progress" aria-label={t.levelProgress}>
-                    {levels.slice(progressStart, progressStart + 5).map((level, offset) => (
-                      <span
-                        key={level.id}
-                        className={`${progressStart + offset === levelIndex ? "current" : ""} ${scores[level.id] ? "complete" : ""}`}
-                        aria-current={progressStart + offset === levelIndex ? "step" : undefined}
-                        aria-label={t.levelLabel(progressStart + offset + 1, levelText(level, t).title)}
-                      >
-                        {scores[level.id] ? <Icon name="star" size={13} /> : progressStart + offset + 1}
-                      </span>
-                    ))}
-                  </div>
-                </div>
+                <h1 className="kid-pill">{t.levelShort(levelIndex + 1)}</h1>
               </div>
-              <div className="hud-center" data-tour="budget">
-                <div className={`budget ${materialLeft <= state.level.budget * 0.15 ? "is-low" : ""}`} aria-label={t.materialLabel}>
-                  <div className="budget-main">
-                    <span className="budget-label">
-                      <span className="plank-stack" aria-hidden="true">
-                        <i />
-                        <i />
-                        <i />
+              <div className="hud-center">
+                {state.level.difficulty > 1 && (
+                  <div
+                    className={`kid-material ${materialLeft <= state.level.budget * 0.15 ? "is-low" : ""} ${derived.budgetUsed > state.level.parBudget ? "is-over" : ""}`}
+                    data-tour="budget"
+                    role="img"
+                    aria-label={t.materialLabel}
+                  >
+                    <img className="kid-logs" src={img("logs")} alt="" />
+                    <div className="kid-bar">
+                      <span className="kid-bar-fill" style={{ width: `${Math.min(100, (derived.budgetUsed / state.level.budget) * 100)}%` }} />
+                      <span className="kid-star" style={{ left: `${(state.level.parBudget / state.level.budget) * 100}%` }}>
+                        <Icon name="star" size={26} />
                       </span>
-                      {t.material}
-                    </span>
-                    <strong>
-                      {derived.budgetUsed} / {state.level.budget}
-                    </strong>
+                    </div>
                   </div>
-                  <div className="budget-track">
-                    <span style={{ width: `${(Math.max(0, materialLeft) / state.level.budget) * 100}%` }} />
-                  </div>
-                  <div className="budget-footnote">
-                    <span>{t.remaining}</span>
-                    <b>{materialLeft}</b>
-                  </div>
-                  <img className="budget-logs" src={img("logs")} alt="" />
-                </div>
-                <span className="goal-target">
-                  <PackIcon name="star" size={26} />
-                  {t.target}: ≤ {state.level.parBudget}
-                </span>
+                )}
               </div>
               <div className="hud-right">
-                <span className="scene-status">
-                  <PackIcon name={state.phase === "testing" ? "play" : "tools"} size={24} className={state.phase === "testing" ? "is-live" : ""} />
-                  {state.phase === "testing" ? t.testing : t.building}
-                </span>
                 {reporting.enabled && (
                   <SaveChip
                     attempts={reporting.attempts}
@@ -404,52 +384,40 @@ function Game({
           }
           hudBottom={
             <>
-              <div className={`hint-bar ${state.message ? "warning" : ""}`} role="status" id={hintId}>
-                <span className="hint-avatar-wrap">
-                  <Mascot pose={pose} className="hint-avatar" />
-                </span>
-                <span className="hint-copy">
-                  <b className="hint-label">{state.message ? t.buildFeedback : t.nextStep}</b>
-                  <span className="hint-text">{hint}</span>
-                </span>
-              </div>
-              <GameToolbar
-                state={state}
-                dispatch={dispatch}
-                t={t}
-                tutorialTestReady={tutorialTestReady}
-                hintId={hintId}
-              />
-              <p className="keyboard-note">{t.keyboardHint}</p>
+              <RobotBubble
+                id={hintId}
+                pose={pose}
+                warning={Boolean(state.message)}
+                open={helpOpen || Boolean(state.message)}
+                onClose={() => setHelpClosed(state.level.id)}
+                onOpen={() => setHelpClosed(null)}
+                closeLabel={t.guide.helpClose}
+                openLabel={t.guide.helpOpen}
+                role="status"
+              >
+                {hint}
+              </RobotBubble>
+              <GameToolbar state={state} dispatch={dispatch} t={t} roadReady={roadReady} />
             </>
           }
         />
       </div>
-      {!showLevels && !showSave && !exited && state.phase === "intro" && (
-        <IntroModal
-          t={t}
-          level={state.level}
-          levelIndex={levelIndex}
-          total={levels.length}
-          levelHint={levelHint}
-          onStart={() => dispatch({ type: "START_BUILDING" })}
-        />
+      {!showLevels && !showSave && !exited && welcome && (
+        <IntroModal t={t} onStart={() => dispatch({ type: "START_BUILDING" })} />
       )}
-      {tourVisible && (
-        <Onboarding
+      {pointing && (
+        <GuideOverlay
           rootRef={appRoot}
-          lessonId={lesson.id}
-          fresh={lesson.fresh}
-          step={tour.step}
-          index={tour.index}
-          total={tour.total}
-          t={t}
-          onNext={tour.next}
-          onSkip={tour.skip}
+          focus={{
+            handTarget: guide.handTarget,
+            ghost: guide.ghost,
+            marks: state.lastFailure ? guide.marks : [],
+            warnEdge: state.lastFailure ? guide.warnEdge : null,
+          }}
         />
       )}
       {!showLevels && !showSave && !exited && state.phase === "paused" && (
-        <Modal title={t.paused} eyebrow={t.pause} className="pause-modal">
+        <Modal title={t.paused} className="pause-modal">
           <span className="modal-symbol"><PackIcon name="pause" size={40} /></span>
           <p>{t.pausedBody}</p>
           <div className="modal-actions">
@@ -475,8 +443,7 @@ function Game({
         ["success", "failed"].includes(state.phase) && (
           <ResultModal
             result={state.result}
-            reasonCode={state.run?.outcome.reasonCode}
-            levelHint={levelHint}
+            reasonCode={state.run?.outcome.reasonCode ?? "weak"}
             saveLine={
               reporting.enabled && (
                 <SaveLine
@@ -488,7 +455,10 @@ function Game({
               )
             }
             t={t}
-            onRetry={() => dispatch({ type: "RETRY" })}
+            onRetry={() => {
+              setHelpClosed(null); // the hint comes back and points at what was missing
+              dispatch({ type: "RETRY" });
+            }}
             onReplay={() => loadLevel(state.level)}
             onNext={() => loadLevel(levels[levelIndex + 1])}
             onSelect={selectLevels}
@@ -519,7 +489,7 @@ function Game({
         />
       )}
       {exited && (
-        <Modal title={t.exited} eyebrow={t.brand}>
+        <Modal title={t.exited}>
           <p>{t.exitBody}</p>
           <button className="primary" onClick={() => loadLevel(state.level)}>
             {t.back}

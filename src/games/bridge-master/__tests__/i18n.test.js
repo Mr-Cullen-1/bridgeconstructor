@@ -36,7 +36,7 @@ describe.each([["ru", ru], ["en", en]])("%s dictionary", (_name, dictionary) => 
   it("formats the parameterised strings", () => {
     expect(dictionary.node("a")).toContain("A");
     expect(dictionary.levelLabel(3, "X")).toContain("3");
-    expect(dictionary.intro.levelBadge(2, 20)).toMatch(/2.*20/);
+    expect(dictionary.levelShort(2)).toContain("2");
     expect(dictionary.save.pending(2)).toContain("2");
   });
 });
@@ -70,5 +70,40 @@ describe("server progress", () => {
   it("copes with the empty first-run structures", () => {
     expect(starsFromProgress({ completedLevelIds: [], scopes: [] })).toEqual({});
     expect(starsFromProgress(undefined)).toEqual({});
+  });
+});
+
+// ---- Respectful address: the player is a child but is always spoken to as "siz" / «Вы». ----
+function allStrings(value, out = []) {
+  if (typeof value === "string") out.push(value);
+  else if (typeof value === "function") {
+    try {
+      allStrings(value("a", "b", "c"), out);
+    } catch {
+      /* a function that needs other arguments is covered by its callers */
+    }
+  } else if (Array.isArray(value)) value.forEach((v) => allStrings(v, out));
+  else if (value && typeof value === "object") Object.values(value).forEach((v) => allStrings(v, out));
+  return out;
+}
+const wordsOf = (text) => text.toLowerCase().match(/[\p{L}‘’']+/gu) ?? [];
+
+describe("respectful address", () => {
+  const uzWords = new Set(["sen", "seni", "senga", "sening", "sendan", "bos", "ula", "qur", "tanla", "yurgiz", "boshla", "qo‘sh", "urin", "ber", "yech", "tuzat", "qayt", "chiq", "ko‘r", "kut", "o‘yna", "qara"]);
+  const ruWords = new Set(["ты", "тебе", "тебя", "твой", "твоя", "твоё", "твои", "тобой", "нажми", "соедини", "построй", "запусти", "выбери", "помоги", "попробуй", "добавь", "верни", "начни", "продолжи", "закрой", "посмотри", "смотри", "возвращайся", "подожди", "играй", "вернись", "тапни", "коснись", "протяни", "найди", "поставь"]);
+  const find = (dictionary, banned) =>
+    allStrings(dictionary).flatMap((text) => wordsOf(text).filter((w) => banned.has(w)).map((w) => `${w}: ${text}`));
+  it("Uzbek never uses the informal «sen» forms or bare commands", () => {
+    expect(find(uz, uzWords)).toEqual([]);
+  });
+  it("Russian always uses «Вы», never «ты» or singular commands", () => {
+    expect(find(ru, ruWords)).toEqual([]);
+  });
+  it("speaks politely in the lesson texts of every level", () => {
+    for (const dictionary of [uz, ru]) {
+      const banned = dictionary === uz ? uzWords : ruWords;
+      const hits = Object.values(dictionary.levelTexts ?? {}).flatMap((v) => allStrings(v)).flatMap((text) => wordsOf(text).filter((w) => banned.has(w)));
+      expect(hits).toEqual([]);
+    }
   });
 });

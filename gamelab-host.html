@@ -5,7 +5,9 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>GameLab mock host — QA only</title>
     <style>
-      /* The host owns the page. The game must not change any of this. */
+      /* The host owns the page and its fonts (contract: Aeonik, fallback Nunito); the game ships no font of its own. */
+      @font-face { font-family: Nunito; src: url("/nunito.woff2") format("woff2"); font-weight: 200 1000; font-display: swap; }
+      /* The game must not change any of this. */
       html, body { height: 100%; margin: 0; background: #ffffff; font-family: system-ui, sans-serif; }
       #root { height: 100dvh; }
     </style>

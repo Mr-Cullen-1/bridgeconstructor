@@ -12,7 +12,7 @@ export default function LevelSelect({ levels, t, onSelect, onClose, scores, curr
   const pageCount = Math.ceil(levels.length / pageSize);
   const start = page * pageSize;
   return (
-    <Modal title={t.chooseLevel} eyebrow={t.yourJourney} className="levels-modal">
+    <Modal title={t.chooseLevel} className="levels-modal">
       <p>{t.chooseLevelBody}</p>
       <div className="level-grid">
         {levels.slice(start, start + pageSize).map((level, index) => {
