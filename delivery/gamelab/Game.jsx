@@ -3738,10 +3738,32 @@ var uz = {
 			"Chiziq yulduzdan oshdi. Biroz material qoldi.",
 			"Chiziq sariq yulduzdan oshmadi."
 		],
-		hint: "3 yulduz uchun kamroq material ishlatib ko‘ring.",
+		hints: ["2 yulduz uchun ozgina material tejab ko‘ring.", "3 yulduz uchun yana biroz material tejab ko‘ring."],
 		again: "Qayta urinsangiz, yulduzlar kamaymaydi.",
 		done: "Tushundim",
 		current: "Hozir"
+	},
+	levelSuccess: {
+		"bridge-01": "Ilk ko‘prigingizni qurdingiz!",
+		"bridge-02": "Tayanchlar yo‘lni mahkam ushlab turdi!",
+		"bridge-03": "Uchburchaklar ko‘prikni mustahkamladi!",
+		"bridge-04": "Oz taxta bilan ko‘prik qurdingiz!",
+		"bridge-05": "Mashina baland qirg‘oqqa chiqdi!",
+		"bridge-06": "Mashina qiyalikdan bemalol tushdi!",
+		"bridge-07": "Ko‘prikni pastdan mustahkamladingiz!",
+		"bridge-08": "Mashina dovondan oshdi!",
+		"bridge-09": "Mashinaga vodiydan yo‘l ochdingiz!",
+		"bridge-10": "Ko‘prigingiz og‘ir yukni ko‘tardi!",
+		"bridge-11": "Yuk mashinasi tog‘ yo‘lidan o‘tdi!",
+		"bridge-12": "Yo‘lning ikki qismini uladingiz!",
+		"bridge-13": "Ustunlar og‘ir yukni ko‘tardi!",
+		"bridge-14": "Ikki qirg‘oqni tutashtirdingiz!",
+		"bridge-15": "Tayanchlar yukni birga ko‘tardi!",
+		"bridge-16": "Yuk mashinasi dovondan oshdi!",
+		"bridge-17": "Tayyor tayanchlarga yo‘l qurdingiz!",
+		"bridge-18": "Og‘ir yuk uchun mustahkam yo‘l qurdingiz!",
+		"bridge-19": "Yuk mashinasiga yo‘l topdingiz!",
+		"bridge-20": "Siz mohir ko‘prik quruvchisiz!"
 	},
 	successBody: "Mashina narigi qirg‘oqqa yetdi!",
 	failed: "Hechqisi yo‘q!",
@@ -3895,10 +3917,32 @@ var ru = {
 			"Вы прошли жёлтую звезду, но материал ещё остался.",
 			"Вы не вышли за жёлтую звезду."
 		],
-		hint: "Для 3 звёзд не выходите за жёлтую отметку.",
+		hints: ["Чтобы получить 2 звезды, сэкономьте немного материала.", "Для 3 звёзд сэкономьте ещё немного материала."],
 		again: "Повторные попытки не отнимают звёзды.",
 		done: "Понятно",
 		current: "Сейчас"
+	},
+	levelSuccess: {
+		"bridge-01": "Вы построили свой первый мост!",
+		"bridge-02": "Опоры крепко держат дорогу!",
+		"bridge-03": "Треугольники укрепили мост!",
+		"bridge-04": "Вам хватило всего нескольких досок!",
+		"bridge-05": "Машина поднялась на высокий берег!",
+		"bridge-06": "Машина легко спустилась по склону!",
+		"bridge-07": "Вы укрепили мост снизу!",
+		"bridge-08": "Машина преодолела перевал!",
+		"bridge-09": "Вы проложили путь через долину!",
+		"bridge-10": "Ваш мост выдержал тяжёлый груз!",
+		"bridge-11": "Грузовик проехал по горной дороге!",
+		"bridge-12": "Вы соединили две части дороги!",
+		"bridge-13": "Столбы выдержали тяжёлый груз!",
+		"bridge-14": "Вы соединили два берега!",
+		"bridge-15": "Опоры вместе выдержали груз!",
+		"bridge-16": "Грузовик преодолел перевал!",
+		"bridge-17": "Вы построили дорогу на готовых опорах!",
+		"bridge-18": "Вы построили прочную дорогу для грузовика!",
+		"bridge-19": "Вы нашли путь для грузовика!",
+		"bridge-20": "Вы мастер по строительству мостов!"
 	},
 	successBody: "Машина доехала до другого берега!",
 	failed: "Ничего страшного!",
@@ -4133,10 +4177,32 @@ var en = {
 			"You passed the gold star but had some material left.",
 			"You stayed at or below the gold star."
 		],
-		hint: "Stay at or below the gold mark for 3 stars.",
+		hints: ["Save some material to earn 2 stars.", "Save a little more material to earn 3 stars."],
 		again: "Trying again costs no stars.",
 		done: "Got it",
 		current: "Now"
+	},
+	levelSuccess: {
+		"bridge-01": "You built your first bridge!",
+		"bridge-02": "The supports held the road up!",
+		"bridge-03": "Triangles made your bridge strong!",
+		"bridge-04": "You built a bridge with just a few planks!",
+		"bridge-05": "The truck reached the high bank!",
+		"bridge-06": "The truck rolled safely downhill!",
+		"bridge-07": "You made the bridge stronger from below!",
+		"bridge-08": "The truck made it over the hill!",
+		"bridge-09": "You found a way across the valley!",
+		"bridge-10": "Your bridge held a heavy load!",
+		"bridge-11": "The big truck crossed the mountain road!",
+		"bridge-12": "You joined the two parts of the road!",
+		"bridge-13": "The pillars held the heavy load!",
+		"bridge-14": "You linked the two banks!",
+		"bridge-15": "The supports shared the load!",
+		"bridge-16": "The big truck made it over the pass!",
+		"bridge-17": "You built a road on the waiting supports!",
+		"bridge-18": "You built a strong road for a heavy load!",
+		"bridge-19": "You found a route for the big truck!",
+		"bridge-20": "You’re a master bridge builder!"
 	},
 	successBody: "The car reached the other side!",
 	failed: "No problem!",
@@ -6209,7 +6275,7 @@ function ResultModal({ result, level, t, onRetry, onReplay, onNext, onSelect, is
 	}))), success && /* @__PURE__ */ React.createElement("div", { className: "result-meter" }, /* @__PURE__ */ React.createElement(MaterialBar, {
 		used: result.materialUsed,
 		level
-	})), /* @__PURE__ */ React.createElement("p", { className: "result-say" }, success ? t.starGuide.rules[result.stars - 1] : t.failureReasons?.[reasonCode] ?? t.failedBody), success && result.stars < 3 && /* @__PURE__ */ React.createElement("p", { className: "result-hint" }, t.starGuide.hint), success && allCompleted && /* @__PURE__ */ React.createElement("p", { className: "result-say result-done" }, t.allDone), saveLine, /* @__PURE__ */ React.createElement("div", { className: "modal-actions" }, success ? /* @__PURE__ */ React.createElement(React.Fragment, null, /* @__PURE__ */ React.createElement("button", {
+	})), /* @__PURE__ */ React.createElement("p", { className: "result-say" }, success ? t.levelSuccess[level.id] ?? t.successBody : t.failureReasons?.[reasonCode] ?? t.failedBody), success && result.stars < 3 && /* @__PURE__ */ React.createElement("p", { className: "result-hint" }, t.starGuide.hints[result.stars - 1]), success && allCompleted && /* @__PURE__ */ React.createElement("p", { className: "result-say result-done" }, t.allDone), saveLine, /* @__PURE__ */ React.createElement("div", { className: "modal-actions" }, success ? /* @__PURE__ */ React.createElement(React.Fragment, null, /* @__PURE__ */ React.createElement("button", {
 		className: "primary",
 		onClick: isLast ? onSelect : onNext
 	}, isLast ? t.levels : t.next, /* @__PURE__ */ React.createElement(PackIcon, { name: "arrow-right" })), /* @__PURE__ */ React.createElement("button", {

@@ -54,10 +54,10 @@ export default function ResultModal({
       )}
       <p className="result-say">
         {success
-          ? t.starGuide.rules[result.stars-1]
+          ? (t.levelSuccess[level.id] ?? t.successBody)
           : (t.failureReasons?.[reasonCode] ?? t.failedBody)}
       </p>
-      {success && result.stars < 3 && <p className="result-hint">{t.starGuide.hint}</p>}
+      {success && result.stars < 3 && <p className="result-hint">{t.starGuide.hints[result.stars - 1]}</p>}
       {success && allCompleted && <p className="result-say result-done">{t.allDone}</p>}
       {saveLine}
       <div className="modal-actions">

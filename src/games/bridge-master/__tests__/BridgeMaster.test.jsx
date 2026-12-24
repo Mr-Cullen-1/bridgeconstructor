@@ -1,6 +1,9 @@
 // @vitest-environment jsdom
 import { expect, it } from "vitest";
 import { render, screen, fireEvent } from "@testing-library/react";
+import ResultModal from "../components/ResultModal.jsx";
+import { uz } from "../i18n/uz.js";
+import { levels } from "../levels/index.js";
 import BridgeMaster from "../BridgeMaster.jsx";
 
 const start = () => fireEvent.click(screen.getByRole("button", { name: "Boshlash" }));
@@ -76,4 +79,14 @@ it("opens the star rules without changing the build, and closes with Escape", ()
   expect(screen.queryByRole("dialog")).toBeNull();
   expect(undo()).toBeEnabled();
   expect(screen.getByRole("button", { name: "Bo‘lak A–B" })).toBeVisible();
+});
+
+it.each([1, 2, 3])("celebrates the bridge instead of repeating a scoring rule for %i stars", stars => {
+  const level = levels[9];
+  const materialUsed = [level.budget, level.budget - 1, level.parBudget][stars - 1];
+  const result = { status: "completed", stars, materialUsed };
+  const { container } = render(<ResultModal result={result} level={level} t={uz} />);
+  expect(screen.queryByText(uz.starGuide.rules[stars - 1])).toBeNull();
+  expect(screen.getByText(uz.levelSuccess[level.id])).toBeVisible();
+  expect(container.querySelector(".result-hint")?.textContent).toBe(uz.starGuide.hints[stars - 1]);
 });

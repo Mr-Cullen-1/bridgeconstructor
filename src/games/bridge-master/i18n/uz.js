@@ -36,10 +36,35 @@ export const uz = {
       "Chiziq yulduzdan oshdi. Biroz material qoldi.",
       "Chiziq sariq yulduzdan oshmadi."
     ],
-    hint: "3 yulduz uchun kamroq material ishlatib ko‘ring.",
+    hints: [
+      "2 yulduz uchun ozgina material tejab ko‘ring.",
+      "3 yulduz uchun yana biroz material tejab ko‘ring."
+    ],
     again: "Qayta urinsangiz, yulduzlar kamaymaydi.",
     done: "Tushundim",
     current: "Hozir"
+  },
+  levelSuccess: {
+    "bridge-01": "Ilk ko‘prigingizni qurdingiz!",
+    "bridge-02": "Tayanchlar yo‘lni mahkam ushlab turdi!",
+    "bridge-03": "Uchburchaklar ko‘prikni mustahkamladi!",
+    "bridge-04": "Oz taxta bilan ko‘prik qurdingiz!",
+    "bridge-05": "Mashina baland qirg‘oqqa chiqdi!",
+    "bridge-06": "Mashina qiyalikdan bemalol tushdi!",
+    "bridge-07": "Ko‘prikni pastdan mustahkamladingiz!",
+    "bridge-08": "Mashina dovondan oshdi!",
+    "bridge-09": "Mashinaga vodiydan yo‘l ochdingiz!",
+    "bridge-10": "Ko‘prigingiz og‘ir yukni ko‘tardi!",
+    "bridge-11": "Yuk mashinasi tog‘ yo‘lidan o‘tdi!",
+    "bridge-12": "Yo‘lning ikki qismini uladingiz!",
+    "bridge-13": "Ustunlar og‘ir yukni ko‘tardi!",
+    "bridge-14": "Ikki qirg‘oqni tutashtirdingiz!",
+    "bridge-15": "Tayanchlar yukni birga ko‘tardi!",
+    "bridge-16": "Yuk mashinasi dovondan oshdi!",
+    "bridge-17": "Tayyor tayanchlarga yo‘l qurdingiz!",
+    "bridge-18": "Og‘ir yuk uchun mustahkam yo‘l qurdingiz!",
+    "bridge-19": "Yuk mashinasiga yo‘l topdingiz!",
+    "bridge-20": "Siz mohir ko‘prik quruvchisiz!"
   },
   successBody: "Mashina narigi qirg‘oqqa yetdi!",
   failed: "Hechqisi yo‘q!",

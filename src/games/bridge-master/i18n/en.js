@@ -35,10 +35,35 @@ export const en = {
       "You passed the gold star but had some material left.",
       "You stayed at or below the gold star."
     ],
-    hint: "Stay at or below the gold mark for 3 stars.",
+    hints: [
+      "Save some material to earn 2 stars.",
+      "Save a little more material to earn 3 stars."
+    ],
     again: "Trying again costs no stars.",
     done: "Got it",
     current: "Now"
+  },
+  levelSuccess: {
+    "bridge-01": "You built your first bridge!",
+    "bridge-02": "The supports held the road up!",
+    "bridge-03": "Triangles made your bridge strong!",
+    "bridge-04": "You built a bridge with just a few planks!",
+    "bridge-05": "The truck reached the high bank!",
+    "bridge-06": "The truck rolled safely downhill!",
+    "bridge-07": "You made the bridge stronger from below!",
+    "bridge-08": "The truck made it over the hill!",
+    "bridge-09": "You found a way across the valley!",
+    "bridge-10": "Your bridge held a heavy load!",
+    "bridge-11": "The big truck crossed the mountain road!",
+    "bridge-12": "You joined the two parts of the road!",
+    "bridge-13": "The pillars held the heavy load!",
+    "bridge-14": "You linked the two banks!",
+    "bridge-15": "The supports shared the load!",
+    "bridge-16": "The big truck made it over the pass!",
+    "bridge-17": "You built a road on the waiting supports!",
+    "bridge-18": "You built a strong road for a heavy load!",
+    "bridge-19": "You found a route for the big truck!",
+    "bridge-20": "You’re a master bridge builder!"
   },
   successBody: "The car reached the other side!",
   failed: "No problem!",

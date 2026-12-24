@@ -41,6 +41,12 @@ describe.each([["ru", ru], ["en", en]])("%s dictionary", (_name, dictionary) => 
   });
 });
 
+it.each([["uz", uz], ["ru", ru], ["en", en]])("celebrates each level in %s with its own message", (_, t) => {
+  const messages = levels.map(level => t.levelSuccess[level.id]);
+  expect(messages.every(message => message?.trim())).toBe(true);
+  expect(new Set(messages).size).toBe(levels.length);
+});
+
 describe("dictionary selection", () => {
   it("falls back to Uzbek for unknown languages and missing keys", () => {
     expect(normalizeLang("fr")).toBe("uz");
