@@ -7,6 +7,7 @@ import { useBridgeGame } from "./hooks/useBridgeGame.js";
 import { useGameInput } from "./hooks/useGameInput.js";
 import { useSimulation } from "./hooks/useSimulation.js";
 import { usePreferences } from "./hooks/usePreferences.js";
+import { useVoiceCues } from "./hooks/useVoiceCues.js";
 import { useLmsEvents } from "./hooks/useLmsEvents.js";
 import { useAttemptReporting, MODE_ID } from "./hooks/useAttemptReporting.js";
 import { getGuide, lessonFor } from "./onboarding/guide.js";
@@ -48,6 +49,7 @@ export default function BridgeMaster({
   onAttemptStart,
   onAttemptEnd,
   onRetrySave,
+  voice,
 }) {
   const levels = config.levels ?? defaultLevels;
   if (
@@ -77,6 +79,7 @@ export default function BridgeMaster({
       onAttemptStart={onAttemptStart}
       onAttemptEnd={onAttemptEnd}
       onRetrySave={onRetrySave}
+      voice={voice}
     />
   );
 }
@@ -92,6 +95,7 @@ function Game({
   onAttemptStart,
   onAttemptEnd,
   onRetrySave,
+  voice,
 }) {
   const hintId = useId();
   const t = useMemo(
@@ -105,7 +109,8 @@ function Game({
     [localScores, setScores] = useState({}),
     // The level whose hint the child closed with × (only that level; the next one opens its hint again).
     [helpClosed, setHelpClosed] = useState(null);
-  const { sound, toggleSound, reducedMotion, play } = usePreferences();
+  // `voice` is given only by the voiced build: the robot then talks, and the sound button is its master switch.
+  const { sound, toggleSound, reducedMotion, play } = usePreferences({ initialSound: Boolean(voice) });
   const {
     state,
     dispatch: rawDispatch,
@@ -287,10 +292,11 @@ function Game({
     reported.current.add(lesson.id);
     config.onOnboardingDone?.(lesson.id);
   }, [state.phase, lesson, config]);
+  // The robot's sentence as a segment: the text and a language-free key for its recording (`guide.pressNext.b`).
   const guideText = () => {
     const [key, ...args] = guide.say;
     const value = t.guide[key];
-    return typeof value === "function" ? value(...args) : value;
+    return { key: ["guide", key, ...args].join("."), text: typeof value === "function" ? value(...args) : value };
   };
   const pose = state.message
     ? "explain"
@@ -305,13 +311,41 @@ function Game({
             : "point";
   const skins = useMemo(() => skinVars(), []);
   const hint = () => {
-    if (steel && state.message === "budget") return t.messages.steelBudget;
-    if (state.message) return t.messages[state.message];
-    if (state.choosingPiece) return t.guide.choosePiece;
-    if (state.phase === "testing") return t.testing;
-    if (guide.say[0] === "roadFirst" && levelHint && !lesson) return levelHint;
+    if (steel && state.message === "budget") return { key: "message.steelBudget", text: t.messages.steelBudget };
+    if (state.message) return { key: `message.${state.message}`, text: t.messages[state.message] };
+    if (state.choosingPiece) return { key: "guide.choosePiece", text: t.guide.choosePiece };
+    if (state.phase === "testing") return { key: "testing", text: t.testing };
+    if (guide.say[0] === "roadFirst" && levelHint && !lesson) return { key: `levelHint.${state.level.id}`, text: levelHint };
     return guideText();
   };
+  const finished = ["success", "failed"].includes(state.phase) && !showLevels && !showSave && !exited;
+  const bubble = hint();
+  const bubbleText = bubble.text;
+  const cues = useVoiceCues(voice, {
+    enabled: sound,
+    t,
+    levelId: state.level.id,
+    levelNumber: levelIndex + 1,
+    attempt: state.attempts,
+    runKey: `${state.sessionId}:${state.runId}`,
+    welcome: !showLevels && !showSave && !exited && welcome,
+    building,
+    bubble,
+    bubbleVisible: helpOpen || Boolean(state.message),
+    testing: state.phase === "testing",
+    result: finished
+      ? {
+          success: state.result.status === "completed",
+          stars: state.result.stars,
+          reasonCode: state.run?.outcome.reasonCode ?? "weak",
+          allCompleted: levels.every((level) => level.id === state.level.id || scores[level.id] > 0),
+        }
+      : null,
+    starRules: showStarRules,
+    levelsOpen: showLevels && !exited,
+    pauseOpen: !showStarRules && !showLevels && !showSave && !exited && state.phase === "paused",
+    exited,
+  });
   return (
     <main
       ref={appRoot}
@@ -408,9 +442,11 @@ function Game({
                 onOpen={() => setHelpClosed(null)}
                 closeLabel={t.guide.helpClose}
                 openLabel={t.guide.helpOpen}
+                onSpeak={cues?.repeatBubble}
+                speakLabel={cues?.label}
                 role="status"
               >
-                {hint()}
+                {bubbleText}
               </RobotBubble>
               <GameToolbar state={state} dispatch={dispatch} t={t} roadReady={roadReady} />
             </>
@@ -418,7 +454,12 @@ function Game({
         />
       </div>
       {!showLevels && !showSave && !exited && welcome && (
-        <IntroModal t={t} onStart={() => dispatch({ type: "START_BUILDING" })} />
+        <IntroModal
+          t={t}
+          onStart={() => dispatch({ type: "START_BUILDING" })}
+          onListen={cues?.listenIntro}
+          listenLabel={cues?.listenLabel}
+        />
       )}
       {pointing && (
         <GuideOverlay
@@ -432,7 +473,14 @@ function Game({
         />
       )}
       {showStarRules && (
-        <StarRules t={t} level={state.level} used={derived.budgetUsed} onClose={closeStarRules} />
+        <StarRules
+          t={t}
+          level={state.level}
+          used={derived.budgetUsed}
+          onClose={closeStarRules}
+          onSpeak={cues?.repeatStarRules}
+          speakLabel={cues?.label}
+        />
       )}
       {!showStarRules && !showLevels && !showSave && !exited && state.phase === "paused" && (
         <Modal title={t.paused} className="pause-modal">
@@ -474,6 +522,8 @@ function Game({
               )
             }
             t={t}
+            onSpeak={cues?.repeatResult}
+            speakLabel={cues?.label}
             onRetry={() => {
               setHelpClosed(null); // the hint comes back and points at what was missing
               dispatch({ type: "RETRY" });

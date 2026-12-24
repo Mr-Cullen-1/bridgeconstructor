@@ -8,6 +8,8 @@ export default [
       "dist/**",
       "delivery/BridgeMaster.jsx",
       "delivery/gamelab/Game.jsx",
+      "delivery/lesson/**",
+      "delivery/gamelab/Game.voice.jsx",
       ".tools/**",
       ".superpowers/**",
       "output/**",

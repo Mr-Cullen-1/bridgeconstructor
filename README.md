@@ -99,10 +99,31 @@ Dependencylar `package-lock.json` bilan qayd etilgan. ESLint 9.39.5 vaqtincha is
 
 ```powershell
 npm.cmd run export:gamelab   # delivery/gamelab/Game.jsx + manifest tekshiruvi
+npm.cmd run export:gamelab:voice   # delivery/gamelab/Game.voice.jsx (robot ovozi bilan, alohida o‘yin) + tekshiruv
+npm.cmd run export:gamelab:all    # ikkalasi
+npm.cmd run voice:clips:dry       # ElevenLabs yozuvlari: bo'laklar, belgilar, narx (hech narsa yuborilmaydi)
+npm.cmd run voice:clips           # yozuvlarni yaratadi va Game.voice.jsx uchun joylaydi (ELEVENLABS_API_KEY, ELEVENLABS_VOICE_UZ/RU kerak)
 npm.cmd run test:gamelab     # eksport + mock host brauzer testlari (dev server kerak emas, avtomatik ishga tushadi)
 ```
 
-Kirish: `src/gamelab/Game.jsx` (props: `context, lang, progress, saveState, onAttemptStart, onAttemptEnd, onRetrySave, onExit, onEvent`). Mock host: `gamelab-host.html` (`?lang=ru&save=error|offline&artifact=1`). Tafsilot va qarorlar: [GameLab v1](docs/contracts/gamelab-v1.md). Matnlar UZ/RU/EN (`src/games/bridge-master/i18n/`). Kirish oynasi 1–2-sinf uchun: sarlavha, 3 ta rasmli qadam («Nuqtalarni ulang → Ko‘prik quring → Mashinani yurgizing») va bitta katta «Boshlash» tugmasi (referencelar/ dizayniga mos). Matnlar juda qisqa; audio/TTS yo‘q (kontraktda tashqi resurs yo‘q).
+Kirish: `src/gamelab/Game.jsx` (props: `context, lang, progress, saveState, onAttemptStart, onAttemptEnd, onRetrySave, onExit, onEvent`). Mock host: `gamelab-host.html` (`?lang=ru&save=error|offline&artifact=1&voice=1`). Tafsilot va qarorlar: [GameLab v1](docs/contracts/gamelab-v1.md). Matnlar UZ/RU/EN (`src/games/bridge-master/i18n/`). Kirish oynasi 1–2-sinf uchun: sarlavha, 3 ta rasmli qadam («Nuqtalarni ulang → Ko‘prik quring → Mashinani yurgizing») va bitta katta «Boshlash» tugmasi (referencelar/ dizayniga mos). Matnlar juda qisqa. Oddiy `Game.jsx` jim; ovozli variant — alohida `Game.voice.jsx` (brauzer nutq sintezatori, tashqi resurs yo‘q; tafsilot: [GameLab v1](docs/contracts/gamelab-v1.md#ovozli-variant-deliverygamelabgamevoicejsx-2026-12-24)).
+
+## Platforma darsi (ZIP v2, ovozni platforma yasaydi)
+
+[delivery/BridgeMasterLesson.zip](delivery/BridgeMasterLesson.zip): `lesson.json`, `lesson.analytics.json`, `src/Lesson.jsx` (hamkor o‘yin Block Puzzle dagi shu format bo‘yicha).
+
+```
+npm.cmd run export:lesson   # paketni yig‘adi
+npm.cmd run test:lesson     # paket tarkibi + haqiqiy Lesson.jsx ni soxta @lesson/runtime bilan Chrome'da ishga tushiradi
+npm.cmd run voice:cost      # ovoz narxi (faqat hisoblaydi, hech narsa yubormaydi)
+```
+
+- Ovozni platforma ElevenLabs bilan o‘zi yasaydi: fayl `LESSON_AUDIO` ni eksport qiladi (296 nutq = 148 bo‘lak × uz/ru, `required: false`), o‘yin `useAudio([{ speechId }])` bilan nutqni id bilan so‘raydi. Fayl faqat `react` va `@lesson/runtime` ni import qiladi; kalit, so‘rov, brauzer ovozi yo‘q.
+- Ovoz id'lari darsdagilar bilan bir xil: uz `RaNVfTYq3HYeFPLng6XN`, ru `pt59eUh1t64I0oYRF5j2`. Matn `[O'zbekcha talaffuz] [measured, clear] …` ko‘rinishida; maqtov va xushxabar `[warm, proud, approving]`.
+- Robotning har bir gapi bir necha bo‘lakdan iborat (maqtov so‘zi + shu bosqich gapi + yulduz soni), platforma ularni ketma-ket o‘ynaydi. Bo‘lak ro‘yxati: `src/games/bridge-master/voice/segments.js`; id'lar `b001…` (`src/lesson/speech.js`).
+- Tillar faqat uz va ru (`lesson.json`); til platformadan `lang` bilan keladi.
+- Tugash: birinchi chidagan ko‘prikda `onFinished({ contractVersion: 1, passed: true, results, analytics, meta })` bir marta; bosqich, yulduz, ball va material `analytics.custom.game` ichida. Savol yo‘qligi uchun foiz yo‘q.
+- Tekshirilmagan: haqiqiy platforma ichida ishlashi (`@lesson/runtime` bu yerda soxta nusxa) va haqiqiy ElevenLabs ovozi.
 
 ## Bitta JSX orqali LMSga topshirish (eski LMS v1 — **eskirgan**)
 

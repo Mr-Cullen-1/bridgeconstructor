@@ -5,7 +5,10 @@ import { parseAst } from "rolldown/parseAst";
 import { createManifest } from "../src/gamelab/manifest.js";
 import { validateManifest } from "../src/gamelab/validateManifest.js";
 
-const source = await readFile(new URL("../delivery/gamelab/Game.jsx", import.meta.url), "utf8");
+// --voice checks the separate delivery with the robot's voice (Game.voice.jsx).
+const voice = process.argv.includes("--voice");
+const fileName = voice ? "Game.voice.jsx" : "Game.jsx";
+const source = await readFile(new URL(`../delivery/gamelab/${fileName}`, import.meta.url), "utf8");
 assert(source.startsWith("// @junior-gamecenter v1\n"), "First line must be the // @junior-gamecenter v1 marker");
 const ast = parseAst(source);
 const imports = ast.body.filter((node) => node.type === "ImportDeclaration");
@@ -33,11 +36,17 @@ const levelIds = await Promise.all(
     .map(async (name) => JSON.parse(await readFile(new URL(name, levelDirectory), "utf8")).id),
 );
 assert.deepEqual(validateManifest(manifest), [], "Manifest must satisfy contract §4");
-assert.deepEqual(manifest, createManifest(levelIds), "Manifest must match the level pack");
+assert.deepEqual(manifest, createManifest(levelIds, { voice }), "Manifest must match the level pack");
 for (const token of [...levelIds, ".bridge-app", "sc-root", "data:image/webp;base64,", "onAttemptStart", "onRetrySave"])
   assert(source.includes(token), `Missing embedded game content/license: ${token}`);
+// The voice is the browser's own speech synthesis: only the voiced file may use it, and it needs no other API.
+assert.equal(source.includes("speechSynthesis"), voice, voice ? "The voiced file must use speech synthesis" : "The silent file must not contain the voice");
+if (voice) for (const token of ["Salom! Men robot yordamchiman", "Здравствуйте! Я робот-помощник", "Hi! I am the robot helper"])
+  assert(source.includes(token), `Missing spoken text: ${token}`);
+for (const forbidden of ["fetch(", "XMLHttpRequest", "WebSocket", "sendBeacon"])
+  assert(!source.includes(forbidden), `The game must make no network request: ${forbidden}`);
 console.log(JSON.stringify({
-  file: "delivery/gamelab/Game.jsx",
+  file: `delivery/gamelab/${fileName}`,
   bytes: Buffer.byteLength(source),
   levels: levelIds.length,
   sha256: createHash("sha256").update(source).digest("hex"),

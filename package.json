@@ -19,7 +19,15 @@
     "preview:lms": "node scripts/serve-lms-preview.mjs",
     "export:gamelab": "node scripts/export-gamelab.mjs && node scripts/check-gamelab.mjs",
     "check:gamelab": "node scripts/check-gamelab.mjs",
-    "test:gamelab": "npm run export:gamelab && playwright test --project=gamelab"
+    "export:gamelab:voice": "node scripts/export-gamelab.mjs --voice && node scripts/check-gamelab.mjs --voice",
+    "check:gamelab:voice": "node scripts/check-gamelab.mjs --voice",
+    "voice:clips:dry": "node scripts/make-voice-clips.mjs --dry",
+    "voice:clips": "node scripts/make-voice-clips.mjs",
+    "export:gamelab:all": "npm run export:gamelab && npm run export:gamelab:voice",
+    "test:gamelab": "npm run export:gamelab && playwright test --project=gamelab",
+    "export:lesson": "node scripts/export-lesson.mjs",
+    "test:lesson": "node scripts/test-lesson.mjs",
+    "voice:cost": "node scripts/lesson-cost.mjs"
   },
   "dependencies": {
     "react": "^19.3.1",

@@ -1,0 +1,13 @@
+{
+  "format": "coddy-lesson",
+  "version": 1,
+  "runtimeVersion": 1,
+  "entry": "src/Lesson.jsx",
+  "languages": [
+    "uz",
+    "ru"
+  ],
+  "resources": {
+    "lesson.analytics.json": "lesson.analytics.json"
+  }
+}

@@ -3,6 +3,7 @@ import Modal from "./Modal.jsx";
 import PackIcon from "./PackIcon.jsx";
 import Mascot from "./Mascot.jsx";
 import Hand from "./Hand.jsx";
+import VoiceButton from "./VoiceButton.jsx";
 import { img } from "../assets/design/index.js";
 import { timberDeck } from "../scene/bridgeArt.js";
 
@@ -84,7 +85,8 @@ function StepArt({ index }) {
   );
 }
 
-export default function IntroModal({ t, onStart }) {
+// `onListen` (voiced build only) reads the welcome aloud; browsers allow speech only after a tap.
+export default function IntroModal({ t, onStart, onListen, listenLabel }) {
   const sectionRef = useRef(null);
   const { layout, scale, width, extra } = useFit(sectionRef);
   const { intro } = t;
@@ -123,6 +125,7 @@ export default function IntroModal({ t, onStart }) {
           {t.start}
         </button>
       </div>
+      {onListen && <VoiceButton className="ki-listen" size={64} label={listenLabel} onClick={onListen} />}
     </Modal>
   );
 }

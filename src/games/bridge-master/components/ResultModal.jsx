@@ -3,6 +3,7 @@ import Modal from "./Modal.jsx";
 import Icon from "./Icon.jsx";
 import PackIcon from "./PackIcon.jsx";
 import Mascot from "./Mascot.jsx";
+import VoiceButton from "./VoiceButton.jsx";
 const confetti = Array.from({ length: 24 }, (_, i) => ({
   // Start along both shoulders of the panel, outside the reading column.
   left: i % 2 ? 2 + ((i * 5) % 9) : 88 + ((i * 7) % 9),
@@ -24,6 +25,8 @@ export default function ResultModal({
   allCompleted,
   reasonCode,
   saveLine,
+  onSpeak,
+  speakLabel,
 }) {
   const success = result.status === "completed";
   return (
@@ -80,6 +83,7 @@ export default function ResultModal({
         )}
         {(!success || !isLast) && <button className="text-button" onClick={onSelect}>{t.levels}</button>}
       </div>
+      {onSpeak && <VoiceButton className="modal-speak" label={speakLabel} onClick={onSpeak} />}
     </Modal>
   );
 }

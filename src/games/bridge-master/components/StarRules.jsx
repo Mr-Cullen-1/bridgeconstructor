@@ -1,5 +1,6 @@
 import Icon from "./Icon.jsx";
 import Modal from "./Modal.jsx";
+import VoiceButton from "./VoiceButton.jsx";
 import { starsForCrossing } from "../engine/scoring.js";
 
 // The fill and the target use the same scale in the HUD and the result.
@@ -19,7 +20,7 @@ export function MaterialBar({ used, level }) {
 const example = { budget: 100, parBudget: 64 };
 const examples = [100, 83, 52];
 
-export default function StarRules({ t, used, level, onClose }) {
+export default function StarRules({ t, used, level, onClose, onSpeak, speakLabel }) {
   const text = t.starGuide;
   const current = used > 0 ? starsForCrossing(level, used) : 0;
   return (
@@ -43,6 +44,7 @@ export default function StarRules({ t, used, level, onClose }) {
       </div>
       <p className="star-again">{text.again}</p>
       <button type="button" className="primary" onClick={onClose}>{text.done}</button>
+      {onSpeak && <VoiceButton className="modal-speak" label={speakLabel} onClick={onSpeak} />}
     </Modal>
   );
 }

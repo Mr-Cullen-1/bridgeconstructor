@@ -1,14 +1,21 @@
 // GameLab contract v1 manifest. The game is made for grades 1-2 (ages 6-8); the card's grade range (1-2) is set
 // by the platform at publish time, not here.
 // `levelIds` is passed in so the exported file always matches the level pack.
+// `voice: true` is the separate delivery with the robot's voice (Game.voice.jsx). It is published as its own
+// game, so it has its own `gameId` (contract §4: the id of a game never changes, and the records of the
+// silent game must not mix with it); the rules, levels and metrics are identical.
 export const SCORE_VERSION = 1;
+export const GAME_ID = "bridge-master";
+export const VOICE_GAME_ID = "bridge-master-voice";
 
-export const createManifest = (levelIds) => ({
+export const createManifest = (levelIds, { voice = false } = {}) => ({
   contractVersion: 1,
-  gameId: "bridge-master",
-  version: "2.3.0",
+  gameId: voice ? VOICE_GAME_ID : GAME_ID,
+  version: voice ? "1.0.0" : "2.3.0",
   kind: "level",
-  title: { uz: "Ko‘prik quramiz!", ru: "Строим мост!", en: "Let’s build a bridge!" },
+  title: voice
+    ? { uz: "Ko‘prik quramiz! (ovozli)", ru: "Строим мост! (с озвучкой)", en: "Let’s build a bridge! (with voice)" }
+    : { uz: "Ko‘prik quramiz!", ru: "Строим мост!", en: "Let’s build a bridge!" },
   languages: ["uz", "ru", "en"],
   ageRange: { min: 6 },
   orientation: "any",

@@ -6,15 +6,17 @@ import { createManifest } from "../../src/gamelab/manifest.js";
 import { levels } from "../../src/games/bridge-master/levels/index.js";
 
 const params = new URLSearchParams(location.search);
+// ?voice=1 loads the delivery with the robot's voice (Game.voice.jsx); ?artifact=1 loads an exported file.
+const voiced = params.has("voice");
 const mod = params.has("artifact")
-  ? await import("/delivery/gamelab/Game.jsx")
-  : await import("../../src/gamelab/Game.jsx");
+  ? voiced ? await import("/delivery/gamelab/Game.voice.jsx") : await import("/delivery/gamelab/Game.jsx")
+  : voiced ? await import("../../src/gamelab/GameVoice.jsx") : await import("../../src/gamelab/Game.jsx");
 const Game = mod.default;
 // ?w=360&h=640 gives the game a container smaller than the window (the real host embeds it in a frame).
 for (const [key, prop] of [["w", "width"], ["h", "height"]]) {
   if (params.has(key)) document.getElementById("root").style[prop] = `${Number(params.get(key))}px`;
 }
-const manifest = mod.gameCenterManifest ?? createManifest(levels.map((l) => l.id));
+const manifest = mod.gameCenterManifest ?? createManifest(levels.map((l) => l.id), { voice: voiced });
 
 const store = {
   lang: params.get("lang") ?? "uz",

@@ -1,10 +1,12 @@
 import Mascot from "./Mascot.jsx";
 import PackIcon from "./PackIcon.jsx";
+import VoiceButton from "./VoiceButton.jsx";
 
 // The robot and what it says: one short, big sentence in a speech bubble. The same piece shows the
 // guide's sentence while building and warnings after a mistake, so the child always looks at one place.
 //   open     the bubble is shown; the × closes the hint for this level only
 //   closed   only the robot is left, with a "?" badge: tapping it brings the hint back
+//   onSpeak  (voiced build) a speaker button that says the sentence again
 export default function RobotBubble({
   pose = "point",
   warning = false,
@@ -14,6 +16,8 @@ export default function RobotBubble({
   onOpen,
   closeLabel,
   openLabel,
+  onSpeak,
+  speakLabel,
   children,
   ...rest
 }) {
@@ -32,6 +36,7 @@ export default function RobotBubble({
       <Mascot pose={pose} className="robot-bubble-mascot" />
       <div className="robot-bubble-say">
         <span className="robot-bubble-text">{children}</span>
+        {onSpeak && <VoiceButton className="bubble-speak" label={speakLabel} onClick={onSpeak} />}
         {onClose && (
           <button type="button" className="robot-close" onClick={onClose} aria-label={closeLabel} title={closeLabel}>
             <PackIcon name="close" />

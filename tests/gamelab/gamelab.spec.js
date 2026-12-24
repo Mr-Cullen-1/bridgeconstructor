@@ -325,3 +325,96 @@ test("the plank bar and every top-bar part stay inside a 320 px frame", async ({
     expect(box.x + box.width, selector).toBeLessThanOrEqual(frame.x + frame.width + 0.5);
   }
 });
+
+// ---- The delivery with the robot's voice (Game.voice.jsx) ----
+// The browser's speech synthesis is replaced by a recorder, so the test hears exactly what would be spoken.
+const recordSpeech = () => {
+  window.__said = [];
+  const voices = ["uz-UZ", "ru-RU", "en-US"].map((lang) => ({ name: `Test ${lang}`, lang, localService: true }));
+  const synth = {
+    getVoices: () => voices,
+    speak: (u) => {
+      window.__said.push({ text: u.text, lang: u.lang });
+      setTimeout(() => { u.onstart?.(); u.onend?.(); }, 0);
+    },
+    cancel: () => {},
+    addEventListener() {},
+    removeEventListener() {},
+  };
+  Object.defineProperty(window, "speechSynthesis", { value: synth, configurable: true });
+  window.SpeechSynthesisUtterance = class { constructor(text) { this.text = text; } };
+};
+// Uzbek is spoken with a plain apostrophe (o', g'); the test compares with the typographic one used in the texts.
+const said = (page) => page.evaluate(() => window.__said.map((s) => s.text.replace(/'/g, "‘")));
+const lastSaid = async (page) => (await said(page)).join(" ");
+async function openVoiced(page, query = "") {
+  const errors = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  await page.addInitScript(recordSpeech);
+  await page.goto(`/gamelab-host.html?voice=1${query}`);
+  await page.waitForFunction(() => window.__host?.manifest);
+  return errors;
+}
+
+for (const [label, query] of [["source", ""], ["exported Game.voice.jsx", "&artifact=1"]]) {
+  test.describe(`voiced game (${label})`, () => {
+    test.skip(query && !existsSync("delivery/gamelab/Game.voice.jsx"), "run npm run export:gamelab:voice first");
+
+    test("welcomes, repeats on tap, guides each step and stays quiet when sound is off", async ({ page }) => {
+      const errors = await openVoiced(page, query);
+      const manifest = await page.evaluate(() => window.__host.manifest);
+      expect(manifest).toMatchObject({ gameId: "bridge-master-voice", kind: "level" });
+      await page.waitForTimeout(900);
+      expect(await said(page)).toEqual([]); // nothing is said before the first tap (contract §10)
+      await page.getByRole("button", { name: "Tinglash" }).click();
+      await expect.poll(() => lastSaid(page)).toContain("Salom! Men robot yordamchiman.");
+      expect((await page.evaluate(() => window.__said))[0].lang).toBe("uz-UZ");
+      await page.getByRole("button", { name: "Boshlash" }).click();
+      await expect.poll(() => lastSaid(page)).toContain("1-bosqich! Sariq nuqtani bosing!");
+      await page.getByRole("button", { name: "Nuqta A", exact: true }).click();
+      await expect.poll(() => lastSaid(page)).toContain("Endi B ni bosing!");
+      await page.getByRole("button", { name: "Ovozni o‘chirish" }).click();
+      const before = (await said(page)).length;
+      await page.getByRole("button", { name: "Nuqta B", exact: true }).click();
+      await page.waitForTimeout(700);
+      expect((await said(page)).length).toBe(before);
+      await page.getByRole("button", { name: "Takrorlash" }).click(); // the speaker button always answers
+      await expect.poll(async () => (await said(page)).length).toBeGreaterThan(before);
+      expect(errors).toEqual([]);
+    });
+
+    test("celebrates a passed stage and comforts a failed one, in the child's language", async ({ page }) => {
+      const errors = await openVoiced(page, query);
+      await page.getByRole("button", { name: "Boshlash" }).click();
+      await connect(page, solutions[0]);
+      await testButton(page).click();
+      await expect(page.getByRole("dialog", { name: "Barakalla!" })).toBeVisible();
+      await expect.poll(() => lastSaid(page)).toContain("Ilk ko‘prigingizni qurdingiz! Siz 3 ta yulduz oldingiz!");
+      await page.getByRole("button", { name: "Keyingisi" }).click();
+      await expect.poll(() => lastSaid(page)).toContain("2-bosqich!");
+      await testButton(page).click(); // nothing built
+      await expect(page.getByRole("dialog", { name: "Hechqisi yo‘q!" })).toBeVisible();
+      await expect.poll(() => lastSaid(page)).toContain("Siz uddalaysiz!");
+      expect(errors).toEqual([]);
+    });
+
+    test("speaks Russian and English with their own voices", async ({ page }) => {
+      await openVoiced(page, `${query}&lang=ru`);
+      await page.getByRole("button", { name: "Послушать" }).click();
+      await expect.poll(() => lastSaid(page)).toContain("Здравствуйте! Я робот-помощник.");
+      expect((await page.evaluate(() => window.__said))[0].lang).toBe("ru-RU");
+      await page.getByRole("button", { name: "Начать" }).click();
+      await expect.poll(() => lastSaid(page)).toContain("Уровень 1!");
+    });
+  });
+}
+
+test("the silent game never touches speech synthesis and shows no speaker button", async ({ page }) => {
+  await page.addInitScript(recordSpeech);
+  await page.goto("/gamelab-host.html");
+  await page.getByRole("button", { name: "Boshlash" }).click();
+  await page.getByRole("button", { name: "Nuqta A", exact: true }).click();
+  await page.waitForTimeout(700);
+  expect(await page.evaluate(() => window.__said)).toEqual([]);
+  await expect(page.locator(".voice-btn")).toHaveCount(0);
+});

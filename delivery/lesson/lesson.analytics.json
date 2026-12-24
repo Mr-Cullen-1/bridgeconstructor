@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "screens": [
+    {
+      "screenIdx": 0,
+      "screenId": "s1",
+      "screenType": "game",
+      "scored": false,
+      "itemsTotal": 0
+    }
+  ]
+}
